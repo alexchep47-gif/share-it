@@ -108,7 +108,11 @@ jobs:
         run: |
           AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
           $AAPT dump badging ../dist/share-it.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
-          MIN=$($AAPT dump xmltree --file AndroidManifest.xml ../dist/share-it.apk | grep -m1 "minSdkVersion" | grep -oE "0x[0-9a-f]+$")
+          LINE=$($AAPT dump xmltree --file AndroidManifest.xml ../dist/share-it.apk | grep -m1 "minSdkVersion" || true)
+          echo "manifeste : $LINE"
+          # Formats possibles : « …minSdkVersion(0x0101020c)=28 » ou « …=(type 0x10)0x1c »
+          MIN=$(echo "$LINE" | sed -E 's/.*=//; s/^\(type [^)]*\)//; s/"//g')
+          [ -n "$MIN" ] || { echo "::error::minSdkVersion introuvable dans le manifeste"; exit 1; }
           echo "minSdkVersion=$((MIN))"
           [ "$((MIN))" = "28" ] || { echo "::error::minSdk attendu : 28 (Android 9), trouvé : $((MIN))"; exit 1; }
           for abi in arm64-v8a armeabi-v7a x86_64; do
