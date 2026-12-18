@@ -4,6 +4,8 @@ Envoie et reçois **tout type de fichier** — photos, vidéos, musique, documen
 
 <p align="center"><img src="app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="Icône Share it"></p>
 
+**Android 9 et plus** — un seul APK universel (arm64, armv7, x86_64).
+
 ## Comment ça marche
 
 | Étape | Expéditeur | Destinataire |

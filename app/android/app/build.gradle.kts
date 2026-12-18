@@ -30,7 +30,7 @@ android {
 
     defaultConfig {
         applicationId = "com.shareit.share_it"
-        minSdk = flutter.minSdkVersion
+        minSdk = 28 // Android 9 et plus
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

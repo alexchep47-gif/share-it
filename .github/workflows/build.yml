@@ -104,6 +104,15 @@ jobs:
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
           $APKSIGNER verify --print-certs ../dist/share-it.apk | head -5
+      - name: Vérifie Android 9+ et APK universel
+        run: |
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
+          $AAPT dump badging ../dist/share-it.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
+          $AAPT dump badging ../dist/share-it.apk | grep -q "^sdkVersion:'28'" || { echo "::error::minSdk attendu : 28 (Android 9)"; exit 1; }
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l ../dist/share-it.apk | grep -q "lib/$abi/libflutter.so" || { echo "::error::ABI manquante : $abi"; exit 1; }
+          done
+          echo "APK universel OK (arm64-v8a, armeabi-v7a, x86_64), Android 9+"
       - uses: actions/upload-artifact@v4
         with:
           name: share-it-android
