@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les transferts se font d'appareil à appareil sur le réseau local (IP privées),
+     où HTTPS n'est pas possible sans autorité de certification. Chaque session est
+     protégée par un jeton aléatoire de 190 bits (QR code) ou un code PIN limité à 5 essais,
+     et le point d'accès créé par l'app est chiffré en WPA2/WPA3. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
