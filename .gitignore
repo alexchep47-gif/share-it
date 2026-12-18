@@ -6,3 +6,4 @@
 *.keystore
 key.properties
 dist/
+.signing/
