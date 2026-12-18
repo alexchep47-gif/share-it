@@ -48,6 +48,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            app/android/*.gradle*
+            app/android/app/*.gradle*
+            app/android/gradle/wrapper/gradle-wrapper.properties
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -78,11 +83,18 @@ jobs:
           SHAREIT_KEYSTORE_PASSWORD: ${{ secrets.SHAREIT_KEYSTORE_PASSWORD }}
           SHAREIT_KEY_ALIAS: ${{ secrets.SHAREIT_KEY_ALIAS }}
           SHAREIT_KEY_PASSWORD: ${{ secrets.SHAREIT_KEY_PASSWORD }}
-        run: >
-          flutter build apk --release
-          --build-name=${{ steps.v.outputs.name }}
-          --build-number=${{ steps.v.outputs.build }}
-          --dart-define=UPDATE_URL=https://github.com/${{ github.repository }}/releases/latest/download/version.json
+        run: |
+          # Les dépôts Maven renvoient parfois 429 : on retente avant d'échouer.
+          for i in 1 2 3; do
+            flutter build apk --release \
+              --build-name=${{ steps.v.outputs.name }} \
+              --build-number=${{ steps.v.outputs.build }} \
+              --dart-define=UPDATE_URL=https://github.com/${{ github.repository }}/releases/latest/download/version.json \
+              && exit 0
+            echo "::warning::Build APK, tentative $i échouée ; nouvel essai dans $((i*30)) s"
+            sleep $((i*30))
+          done
+          exit 1
       - name: APK + manifeste OTA (version.json)
         run: |
           mkdir -p ../dist
