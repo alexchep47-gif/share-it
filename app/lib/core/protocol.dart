@@ -22,12 +22,8 @@ class OfferedFile {
 
   Map<String, Object?> toJson() => {'id': id, 'name': name, 'size': size, if (isApp) 'app': true};
 
-  factory OfferedFile.fromJson(Map<String, dynamic> j) => OfferedFile(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        size: j['size'] as int,
-        isApp: j['app'] == true,
-      );
+  factory OfferedFile.fromJson(Map<String, dynamic> j) =>
+      OfferedFile(id: j['id'] as String, name: j['name'] as String, size: j['size'] as int, isApp: j['app'] == true);
 }
 
 /// Ce que l'expéditeur annonce au destinataire une fois connecté.
@@ -53,23 +49,23 @@ class OfferInfo {
   int get totalSize => files.fold(0, (a, f) => a + f.size);
 
   Map<String, Object?> toJson() => {
-        'v': kProtocolVersion,
-        'name': deviceName,
-        'files': files.map((f) => f.toJson()).toList(),
-        'appVersion': appVersion,
-        'appBuild': appBuild,
-        'canShareApp': canShareApp,
-        'appSize': appSize,
-      };
+    'v': kProtocolVersion,
+    'name': deviceName,
+    'files': files.map((f) => f.toJson()).toList(),
+    'appVersion': appVersion,
+    'appBuild': appBuild,
+    'canShareApp': canShareApp,
+    'appSize': appSize,
+  };
 
   factory OfferInfo.fromJson(Map<String, dynamic> j) => OfferInfo(
-        deviceName: j['name'] as String,
-        files: (j['files'] as List).map((f) => OfferedFile.fromJson(f as Map<String, dynamic>)).toList(),
-        appVersion: (j['appVersion'] as String?) ?? '0.0.0',
-        appBuild: (j['appBuild'] as int?) ?? 0,
-        canShareApp: j['canShareApp'] == true,
-        appSize: (j['appSize'] as int?) ?? 0,
-      );
+    deviceName: j['name'] as String,
+    files: (j['files'] as List).map((f) => OfferedFile.fromJson(f as Map<String, dynamic>)).toList(),
+    appVersion: (j['appVersion'] as String?) ?? '0.0.0',
+    appBuild: (j['appBuild'] as int?) ?? 0,
+    canShareApp: j['canShareApp'] == true,
+    appSize: (j['appSize'] as int?) ?? 0,
+  );
 }
 
 /// Contenu du QR code affiché par l'expéditeur.
@@ -98,15 +94,19 @@ class ConnectTicket {
 
   bool get hasHotspot => ssid != null && ssid!.isNotEmpty;
 
-  String encode() => Uri(scheme: 'shareit', host: 'c', queryParameters: {
-        'h': hosts.join(','),
-        'p': '$port',
-        't': token,
-        'n': deviceName,
-        if (hasHotspot) 's': ssid!,
-        if (hasHotspot && passphrase != null) 'k': passphrase!,
-        if (hasHotspot) 'w': security,
-      }).toString();
+  String encode() => Uri(
+    scheme: 'shareit',
+    host: 'c',
+    queryParameters: {
+      'h': hosts.join(','),
+      'p': '$port',
+      't': token,
+      'n': deviceName,
+      if (hasHotspot) 's': ssid!,
+      if (hasHotspot && passphrase != null) 'k': passphrase!,
+      if (hasHotspot) 'w': security,
+    },
+  ).toString();
 
   static ConnectTicket? tryParse(String raw) {
     final uri = Uri.tryParse(raw.trim());
@@ -136,14 +136,9 @@ class Beacon {
   final String sessionId;
   final int fileCount;
 
-  List<int> encode() => utf8.encode(jsonEncode({
-        'app': 'share-it',
-        'v': kProtocolVersion,
-        'name': deviceName,
-        'port': port,
-        'sid': sessionId,
-        'n': fileCount,
-      }));
+  List<int> encode() => utf8.encode(
+    jsonEncode({'app': 'share-it', 'v': kProtocolVersion, 'name': deviceName, 'port': port, 'sid': sessionId, 'n': fileCount}),
+  );
 
   static Beacon? tryDecode(List<int> data) {
     try {

@@ -17,15 +17,21 @@ Future<AppState> _state() async {
 Future<void> _viewer(WidgetTester tester, File f) async {
   final state = await _state();
   await tester.runAsync(() async {
-    await tester.pumpWidget(AppScope(
-      state: state,
-      child: MaterialApp(theme: buildTheme(Brightness.dark), home: ViewerScreen(file: f)),
-    ));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: ViewerScreen(file: f),
+        ),
+      ),
+    );
   });
-  await tester.pump();
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-  await tester.pump();
+  // Le lecteur charge en plusieurs étapes (type du fichier, contenu, analyse en arrière-plan).
+  for (var i = 0; i < 8; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -49,8 +55,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Choisis ce que tu veux envoyer'), findsOneWidget);
     expect(find.text('Tous fichiers'), findsOneWidget);
-    final button = tester.widget<FilledButton>(find.ancestor(
-        of: find.text('Choisis ce que tu veux envoyer'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+    final button = tester.widget<FilledButton>(
+      find.ancestor(of: find.text('Choisis ce que tu veux envoyer'), matching: find.byWidgetPredicate((w) => w is FilledButton)),
+    );
     expect(button.onPressed, isNull);
   });
 
@@ -63,7 +70,7 @@ void main() {
   testWidgets('CSV affiché en tableau', (tester) async {
     final f = File('${tmp.path}/compta.csv')..writeAsStringSync('Nom;Montant\n"Dupont; Jean";12,50\nMartin;3\n');
     await _viewer(tester, f);
-    expect(find.byType(DataTable), findsOneWidget);
+    expect(find.text('3 lignes · 2 colonnes'), findsOneWidget);
     expect(find.text('Dupont; Jean'), findsOneWidget);
     expect(find.text('Montant'), findsOneWidget);
   });
@@ -92,9 +99,11 @@ void main() {
     expect(find.text('Installer l’application'), findsOneWidget);
   });
 
-  testWidgets('PDF / format inconnu : « Ouvrir avec »', (tester) async {
+  testWidgets('PDF hors Android : message clair et solutions de repli', (tester) async {
     final f = File('${tmp.path}/rapport.pdf')..writeAsBytesSync([0x25, 0x50, 0x44, 0x46]);
     await _viewer(tester, f);
+    expect(find.textContaining('lecteur PDF'), findsOneWidget);
+    expect(find.text('Voir le contenu brut'), findsOneWidget);
     expect(find.text('Ouvrir avec une autre application'), findsOneWidget);
   });
 

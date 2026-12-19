@@ -57,25 +57,30 @@ class FileRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
-        child: Row(children: [
-          leading ?? KindBadge(kind),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.titleMedium),
-              const SizedBox(height: 3),
-              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
-              if (progress != null) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(value: progress, minHeight: 5),
-                ),
-              ],
-            ]),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-        ]),
+        child: Row(
+          children: [
+            leading ?? KindBadge(kind),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.titleMedium),
+                  const SizedBox(height: 3),
+                  Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+                  if (progress != null) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(value: progress, minHeight: 5),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          ],
+        ),
       ),
     );
   }
@@ -94,19 +99,22 @@ class EmptyState extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 84,
-            height: 84,
-            decoration: BoxDecoration(color: t.colorScheme.surfaceContainer, shape: BoxShape.circle),
-            child: Icon(icon, size: 38, color: t.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 20),
-          Text(title, style: t.textTheme.titleLarge, textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Text(text, style: t.textTheme.bodySmall?.copyWith(fontSize: 14), textAlign: TextAlign.center),
-          if (action != null) ...[const SizedBox(height: 24), action!],
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(color: t.colorScheme.surfaceContainer, shape: BoxShape.circle),
+              child: Icon(icon, size: 38, color: t.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 20),
+            Text(title, style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(text, style: t.textTheme.bodySmall?.copyWith(fontSize: 14), textAlign: TextAlign.center),
+            if (action != null) ...[const SizedBox(height: 24), action!],
+          ],
+        ),
       ),
     );
   }
@@ -119,18 +127,23 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-        child: Row(children: [
-          Expanded(
-            child: Text(text.toUpperCase(),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    letterSpacing: 1.1,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text.toUpperCase(),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              letterSpacing: 1.1,
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          ?trailing,
-        ]),
-      );
+        ),
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 class Pill extends StatelessWidget {
@@ -149,10 +162,16 @@ class Pill extends StatelessWidget {
         color: positive ? Brand.success.withValues(alpha: 0.14) : cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 5)],
-        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 14, color: fg), const SizedBox(width: 5)],
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -165,9 +184,12 @@ class Constrained extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
-      );
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
 }
 
 /// Logo : deux flèches qui se croisent dans un carré arrondi.
@@ -177,14 +199,11 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primary,
-          borderRadius: BorderRadius.circular(size * 0.3),
-        ),
-        child: Icon(Icons.swap_vert_rounded, color: Theme.of(context).colorScheme.onPrimary, size: size * 0.6),
-      );
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, borderRadius: BorderRadius.circular(size * 0.3)),
+    child: Icon(Icons.swap_vert_rounded, color: Theme.of(context).colorScheme.onPrimary, size: size * 0.6),
+  );
 }
 
 Future<bool> confirm(BuildContext context, String title, String text, {String ok = 'Continuer', bool danger = false}) async {

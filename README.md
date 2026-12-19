@@ -4,7 +4,7 @@ Envoie et reçois **tout type de fichier** — photos, vidéos, musique, documen
 
 <p align="center"><img src="app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="Icône Share it"></p>
 
-**Android 9 et plus** — un seul APK universel (arm64, armv7, x86_64).
+**Android 9 et plus** — un seul APK universel (arm64, armv7, x86_64), **moins de 40 Mo** (vérifié à chaque build).
 
 ## Comment ça marche
 
@@ -20,23 +20,31 @@ Autres chemins, sans QR code :
 
 Aucun serveur distant : l'expéditeur fait tourner un mini-serveur local, le destinataire télécharge directement depuis lui, avec **reprise automatique** en cas de coupure.
 
-## Lecteur intégré selon l'extension
+## Lecteurs intégrés : tout s'ouvre dans l'app
 
-| Type | Extensions (exemples) | Ce que fait l'app |
+Chaque type de fichier a son propre lecteur, sans autre application. Si l'extension manque ou ment, le type est **reconnu d'après le contenu** du fichier.
+
+| Type | Extensions (exemples) | Lecteur |
 | :-- | :-- | :-- |
-| Image | jpg, png, gif, webp, heic, bmp, avif | Affichage avec zoom |
-| Vidéo | mp4, mkv, mov, webm, 3gp, avi | Lecteur intégré (lecture, avance/recul 10 s) |
-| Audio | mp3, wav, ogg, opus, m4a, flac, aac | Lecteur intégré |
-| Texte | txt, md, log, srt, ini | Lecture (2 premiers Mo) |
-| Code | dart, py, js, html, css, java, kt, sql, svg… | Lecture en police à chasse fixe |
-| Données | json, xml, yaml, toml | JSON indenté automatiquement |
-| Tableau | csv, tsv | Tableau (séparateur `,` `;` ou tabulation détecté) |
-| Contact | vcf | Fiches contact (nom, téléphone, e-mail) |
-| Archive | zip, jar, tar, tar.gz | Liste du contenu |
-| Application | apk | **Installer** (confirmation Android) |
-| PDF, Office, livres, autres | pdf, docx, xlsx, epub… | **Ouvrir avec** l'app adaptée du téléphone |
+| Image | jpg, png, gif, webp, heic, avif, bmp, svg | Zoom jusqu'à ×10, SVG vectoriel |
+| Vidéo | mp4, mkv, mov, webm, 3gp, avi | Plein écran, vitesse ×0,5 à ×2, boucle, sous-titres .srt/.vtt automatiques |
+| Audio | mp3, m4a, ogg, opus, flac, wav, aac, amr | Lecteur avec vitesse et boucle |
+| PDF | pdf | Moteur PDF d'Android : pages à la demande, « aller à la page », zoom haute définition |
+| Word / Writer | docx, odt, doc, rtf, pages | Titres, gras, italique, listes, tableaux, images ; taille du texte réglable |
+| Excel / Calc | xlsx, ods, csv, tsv, xls, numbers | Tableur : feuilles, lignes et colonnes numérotées, milliers de lignes |
+| PowerPoint / Impress | pptx, odp, ppt, key | Diapositives : titres, textes, tableaux, images |
+| Livres | epub, mobi, azw3, fb2 | Liseuse : table des matières, chapitres, position mémorisée |
+| Texte / code | txt, md, html, json, xml, py, js, dart… | Markdown et HTML mis en forme (ou source), JSON indenté, numéros de ligne, recherche |
+| Sous-titres | srt, vtt | Liste des répliques minutées |
+| Contacts | vcf | Fiches (téléphones, e-mails, adresse, anniversaire) |
+| Agenda | ics | Évènements datés, lieu, description |
+| E-mail | eml | En-têtes, message, pièces jointes ouvertes dans l'app |
+| Archives | zip, tar, gz, bz2, xz, zst, xapk, apks, ipa | Contenu, recherche, ouverture d'un élément, « Tout extraire », zip protégé par mot de passe |
+| Application | apk | Fiche : icône, version, version déjà installée, Android requis, accès sensibles, installation |
+| Police | ttf, otf | Aperçu avec texte d'essai |
+| Tout le reste | … | Lecteur hexadécimal (n'importe quelle taille) |
 
-Partout : partager, ouvrir avec, supprimer.
+Partout : partager, informations, contenu brut, « Ouvrir avec… » en dernier recours.
 
 ## Mises à jour OTA
 

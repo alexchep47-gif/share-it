@@ -1,80 +1,60 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Ce que l'app fait d'un fichier selon son extension.
+/// Famille d'un fichier selon son extension. Chaque famille a son lecteur
+/// intégré ; ce qui n'est reconnu par rien s'ouvre dans le lecteur hexadécimal.
 enum FileKind {
   image('Image', Icons.image_rounded),
   video('Vidéo', Icons.movie_rounded),
   audio('Audio', Icons.graphic_eq_rounded),
   text('Texte', Icons.notes_rounded),
+  subtitle('Sous-titres', Icons.subtitles_rounded),
   code('Code', Icons.code_rounded),
   data('Données', Icons.data_object_rounded),
   table('Tableau', Icons.table_chart_rounded),
   pdf('PDF', Icons.picture_as_pdf_rounded),
   document('Document', Icons.description_rounded),
+  presentation('Présentation', Icons.slideshow_rounded),
   ebook('Livre', Icons.menu_book_rounded),
   archive('Archive', Icons.folder_zip_rounded),
   app('Application', Icons.android_rounded),
   contact('Contact', Icons.contact_page_rounded),
+  calendar('Agenda', Icons.event_rounded),
+  email('E-mail', Icons.mail_rounded),
   font('Police', Icons.font_download_rounded),
   other('Fichier', Icons.insert_drive_file_rounded);
 
   const FileKind(this.label, this.icon);
   final String label;
   final IconData icon;
-
-  /// Lisible directement dans l'app (sinon : « Ouvrir avec »).
-  bool get readableInApp => switch (this) {
-        image || video || audio || text || code || data || table || archive || app || contact => true,
-        _ => false,
-      };
 }
 
-const _byExt = <String, FileKind>{
-  // Images
-  'jpg': FileKind.image, 'jpeg': FileKind.image, 'png': FileKind.image, 'gif': FileKind.image,
-  'webp': FileKind.image, 'bmp': FileKind.image, 'heic': FileKind.image, 'heif': FileKind.image,
-  'avif': FileKind.image, 'ico': FileKind.image, 'wbmp': FileKind.image,
-  // Vidéo
-  'mp4': FileKind.video, 'm4v': FileKind.video, 'mov': FileKind.video, 'mkv': FileKind.video,
-  'webm': FileKind.video, '3gp': FileKind.video, 'avi': FileKind.video, 'ts': FileKind.video,
-  'flv': FileKind.video, 'wmv': FileKind.video, 'mpeg': FileKind.video, 'mpg': FileKind.video,
-  // Audio
-  'mp3': FileKind.audio, 'wav': FileKind.audio, 'ogg': FileKind.audio, 'oga': FileKind.audio,
-  'opus': FileKind.audio, 'm4a': FileKind.audio, 'aac': FileKind.audio, 'flac': FileKind.audio,
-  'amr': FileKind.audio, 'mid': FileKind.audio, 'midi': FileKind.audio, 'wma': FileKind.audio,
-  // Texte
-  'txt': FileKind.text, 'md': FileKind.text, 'log': FileKind.text, 'rtf': FileKind.text,
-  'srt': FileKind.text, 'vtt': FileKind.text, 'ini': FileKind.text, 'conf': FileKind.text,
-  'cfg': FileKind.text, 'nfo': FileKind.text,
-  // Code
-  'html': FileKind.code, 'htm': FileKind.code, 'css': FileKind.code, 'js': FileKind.code,
-  'dart': FileKind.code, 'py': FileKind.code, 'java': FileKind.code,
-  'kt': FileKind.code, 'swift': FileKind.code, 'c': FileKind.code, 'cpp': FileKind.code,
-  'h': FileKind.code, 'cs': FileKind.code, 'go': FileKind.code, 'rs': FileKind.code,
-  'php': FileKind.code, 'rb': FileKind.code, 'sh': FileKind.code, 'sql': FileKind.code,
-  'svg': FileKind.code, 'gradle': FileKind.code, 'bat': FileKind.code, 'ps1': FileKind.code,
-  // Données
-  'json': FileKind.data, 'xml': FileKind.data, 'yaml': FileKind.data, 'yml': FileKind.data,
-  'toml': FileKind.data, 'plist': FileKind.data,
-  // Tableaux
-  'csv': FileKind.table, 'tsv': FileKind.table,
-  // Documents
-  'pdf': FileKind.pdf,
-  'doc': FileKind.document, 'docx': FileKind.document, 'odt': FileKind.document,
-  'xls': FileKind.document, 'xlsx': FileKind.document, 'ods': FileKind.document,
-  'ppt': FileKind.document, 'pptx': FileKind.document, 'odp': FileKind.document,
-  'pages': FileKind.document, 'numbers': FileKind.document, 'key': FileKind.document,
-  'epub': FileKind.ebook, 'mobi': FileKind.ebook, 'azw3': FileKind.ebook, 'fb2': FileKind.ebook,
-  // Archives
-  'zip': FileKind.archive, 'rar': FileKind.archive, '7z': FileKind.archive, 'tar': FileKind.archive,
-  'gz': FileKind.archive, 'tgz': FileKind.archive, 'bz2': FileKind.archive, 'xz': FileKind.archive,
-  // Applications
-  'apk': FileKind.app, 'apks': FileKind.app, 'xapk': FileKind.app, 'aab': FileKind.app,
-  'ipa': FileKind.app, 'exe': FileKind.app, 'msi': FileKind.app, 'dmg': FileKind.app,
-  'deb': FileKind.app, 'appimage': FileKind.app, 'jar': FileKind.app,
-  // Divers
-  'vcf': FileKind.contact, 'vcard': FileKind.contact,
-  'ttf': FileKind.font, 'otf': FileKind.font, 'woff': FileKind.font, 'woff2': FileKind.font,
+const _groups = <FileKind, String>{
+  FileKind.image: 'jpg jpeg jfif png gif webp bmp dib heic heif avif ico wbmp svg svgz tif tiff dng',
+  FileKind.video: 'mp4 m4v mov mkv webm 3gp 3g2 avi ts mts m2ts flv wmv mpeg mpg ogv divx vob f4v',
+  FileKind.audio: 'mp3 wav ogg oga opus m4a m4b aac flac amr awb mid midi wma aif aiff mka weba ape',
+  FileKind.text: 'txt text md markdown log rtf ini conf cfg nfo readme me license m3u m3u8 pls cue env properties',
+  FileKind.subtitle: 'srt vtt sub ass ssa sbv',
+  FileKind.code:
+      'html htm xhtml css scss less js mjs ts tsx jsx dart py java kt kts swift c cpp cc h hpp m cs go rs php rb pl '
+      'lua sh bash zsh sql gradle bat cmd ps1 r scala groovy vue svelte asm makefile dockerfile',
+  FileKind.data: 'json jsonl geojson xml yaml yml toml plist gpx kml',
+  FileKind.table: 'csv tsv xlsx xlsm xls ods numbers',
+  FileKind.pdf: 'pdf',
+  FileKind.document: 'doc docx docm dotx dot odt ott wps pages',
+  FileKind.presentation: 'ppt pptx pptm pps ppsx odp key',
+  FileKind.ebook: 'epub mobi azw azw3 prc fb2',
+  FileKind.archive: 'zip rar 7z tar gz tgz bz2 tbz2 tbz xz txz zst tzst jar xapk apks apkm ipa aab',
+  FileKind.app: 'apk exe msi dmg deb rpm appimage',
+  FileKind.contact: 'vcf vcard',
+  FileKind.calendar: 'ics ical ifb',
+  FileKind.email: 'eml msg mbox',
+  FileKind.font: 'ttf otf ttc woff woff2',
+};
+
+final Map<String, FileKind> _byExt = {
+  for (final e in _groups.entries)
+    for (final ext in e.value.split(' '))
+      if (ext.isNotEmpty) ext: e.key,
 };
 
 String extensionOf(String name) {
@@ -85,11 +65,33 @@ String extensionOf(String name) {
   return base.substring(dot + 1).toLowerCase();
 }
 
-FileKind kindOf(String name) => _byExt[extensionOf(name)] ?? FileKind.other;
+/// Vrai si l'extension est connue de l'app.
+bool isKnownExtension(String ext) => _byExt.containsKey(ext);
 
-/// Archives que l'app sait lister elle-même.
-bool isBrowsableArchive(String name) =>
-    const {'zip', 'tar', 'gz', 'tgz', 'jar'}.contains(extensionOf(name));
+FileKind kindOfExtension(String ext) => _byExt[ext] ?? FileKind.other;
+
+FileKind kindOf(String name) => kindOfExtension(extensionOf(name));
+
+/// Archives que l'app sait ouvrir elle-même.
+bool isBrowsableArchive(String name) => const {
+  'zip',
+  'jar',
+  'xapk',
+  'apks',
+  'apkm',
+  'ipa',
+  'aab',
+  'tar',
+  'gz',
+  'tgz',
+  'bz2',
+  'tbz2',
+  'tbz',
+  'xz',
+  'txz',
+  'zst',
+  'tzst',
+}.contains(extensionOf(name));
 
 /// Paquet Android installable directement.
 bool isInstallableApk(String name) => extensionOf(name) == 'apk';

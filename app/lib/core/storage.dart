@@ -34,13 +34,28 @@ class Storage {
     return dir;
   }
 
+  /// Dossier temporaire où l'on extrait un fichier pour l'afficher
+  /// (élément d'une archive, pièce jointe d'un e-mail…).
+  static Future<Directory> previewDir() async {
+    Directory base;
+    try {
+      base = await getTemporaryDirectory();
+    } catch (_) {
+      base = Directory.systemTemp;
+    }
+    final dir = Directory('${base.path}${Platform.pathSeparator}preview');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return dir;
+  }
+
   static Future<List<ReceivedFile>> listReceived() async {
     final dir = await receivedDir();
     final out = <ReceivedFile>[];
-    await for (final e in dir.list(followLinks: false)) {
+    await for (final e in dir.list(recursive: true, followLinks: false)) {
       if (e is! File) continue;
-      final name = e.uri.pathSegments.last;
-      if (name.startsWith('.')) continue; // .part en cours
+      // Ignore les fichiers cachés (.part en cours) et les dossiers cachés.
+      final rel = e.path.substring(dir.path.length);
+      if (rel.split(RegExp(r'[\\/]')).any((p) => p.startsWith('.'))) continue;
       final st = await e.stat();
       out.add(ReceivedFile(e, st.size, st.modified));
     }

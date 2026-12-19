@@ -55,15 +55,13 @@ ThemeData buildTheme(Brightness b) {
 
   final radius = BorderRadius.circular(18);
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, brightness: b);
-  final textTheme = base.textTheme.apply(bodyColor: text, displayColor: text).copyWith(
-        displaySmall: base.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w800, letterSpacing: -1.2, color: text),
-        headlineSmall: base.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700, letterSpacing: -0.5, color: text),
-        titleLarge: base.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700, letterSpacing: -0.3, color: text),
-        titleMedium: base.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600, color: text),
+  final textTheme = base.textTheme
+      .apply(bodyColor: text, displayColor: text)
+      .copyWith(
+        displaySmall: base.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.2, color: text),
+        headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5, color: text),
+        titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3, color: text),
+        titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: text),
         bodyMedium: base.textTheme.bodyMedium?.copyWith(color: text, height: 1.4),
         bodySmall: base.textTheme.bodySmall?.copyWith(color: muted, height: 1.35),
         labelLarge: base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
@@ -107,9 +105,7 @@ ThemeData buildTheme(Brightness b) {
         textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: text),
-    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: text)),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface,
@@ -117,11 +113,13 @@ ThemeData buildTheme(Brightness b) {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Brand.accent, width: 1.6)),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Brand.accent, width: 1.6),
+      ),
       errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Brand.danger, width: 1.2)),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Brand.danger, width: 1.2),
+      ),
       hintStyle: TextStyle(color: muted),
       labelStyle: TextStyle(color: muted),
     ),
@@ -130,19 +128,20 @@ ThemeData buildTheme(Brightness b) {
       surfaceTintColor: Colors.transparent,
       indicatorColor: Brand.accent.withValues(alpha: 0.18),
       height: 68,
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-            fontSize: 12,
-            fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-            color: s.contains(WidgetState.selected) ? text : muted,
-          )),
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-            color: s.contains(WidgetState.selected) ? Brand.accent : muted,
-          )),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? text : muted,
+        ),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? Brand.accent : muted),
+      ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? high : surface),
+        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? high : surface),
         foregroundColor: WidgetStateProperty.all(text),
         side: WidgetStateProperty.all(BorderSide(color: high)),
       ),
@@ -153,20 +152,12 @@ ThemeData buildTheme(Brightness b) {
       contentTextStyle: TextStyle(color: dark ? Brand.lightText : Brand.darkText),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: Brand.accent,
-      linearTrackColor: high,
-      circularTrackColor: high,
-    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: Brand.accent, linearTrackColor: high, circularTrackColor: high),
     dividerTheme: DividerThemeData(color: high, space: 1, thickness: 1),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? Brand.onAccent : muted),
-      trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? Brand.accent : high),
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Brand.onAccent : muted),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Brand.accent : high),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-    }),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: FadeForwardsPageTransitionsBuilder()}),
   );
 }

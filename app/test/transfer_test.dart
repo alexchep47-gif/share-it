@@ -31,7 +31,12 @@ void main() {
     File('${src.path}/notes.txt').writeAsStringSync('Bonjour à tous 👋');
     files = [
       HostFile(id: 'f0', name: 'vidéo vacances.mp4', path: '${src.path}/vidéo vacances.mp4', size: big.length),
-      HostFile(id: 'f1', name: '../../notes.txt', path: '${src.path}/notes.txt', size: File('${src.path}/notes.txt').lengthSync()),
+      HostFile(
+        id: 'f1',
+        name: '../../notes.txt',
+        path: '${src.path}/notes.txt',
+        size: File('${src.path}/notes.txt').lengthSync(),
+      ),
     ];
   });
 
@@ -177,13 +182,20 @@ void main() {
     final apkBytes = utf8.encode('faux apk');
     final sha = sha256.convert(apkBytes).toString();
     http.Client client({String version = '1.3.0', int build = 9, String? hash}) => MockClient((r) async {
-          if (r.url.path.endsWith('version.json')) {
-            return http.Response(
-                jsonEncode({'version': version, 'build': build, 'apk': 'https://x.test/share-it.apk', 'sha256': hash ?? sha, 'notes': 'Nouveautés'}),
-                200);
-          }
-          return http.Response.bytes(apkBytes, 200);
-        });
+      if (r.url.path.endsWith('version.json')) {
+        return http.Response(
+          jsonEncode({
+            'version': version,
+            'build': build,
+            'apk': 'https://x.test/share-it.apk',
+            'sha256': hash ?? sha,
+            'notes': 'Nouveautés',
+          }),
+          200,
+        );
+      }
+      return http.Response.bytes(apkBytes, 200);
+    });
 
     test('détecte une version plus récente', () async {
       final u = Updater(currentVersion: '1.2.0', currentBuild: 5, client: client(), url: 'https://x.test/version.json');
@@ -196,10 +208,11 @@ void main() {
       final same = Updater(currentVersion: '1.3.0', currentBuild: 9, client: client(), url: 'https://x.test/version.json');
       expect(await same.check(), isNull);
       final offline = Updater(
-          currentVersion: '1.0.0',
-          currentBuild: 1,
-          client: MockClient((_) async => throw const SocketException('hors ligne')),
-          url: 'https://x.test/version.json');
+        currentVersion: '1.0.0',
+        currentBuild: 1,
+        client: MockClient((_) async => throw const SocketException('hors ligne')),
+        url: 'https://x.test/version.json',
+      );
       expect(await offline.check(), isNull);
       final none = Updater(currentVersion: '1.0.0', currentBuild: 1, url: '');
       expect(await none.check(), isNull);
@@ -211,7 +224,12 @@ void main() {
       final path = await u.download(info, into: dst);
       expect(File(path).readAsBytesSync(), apkBytes);
 
-      final bad = Updater(currentVersion: '1.2.0', currentBuild: 5, client: client(hash: 'a' * 64), url: 'https://x.test/version.json');
+      final bad = Updater(
+        currentVersion: '1.2.0',
+        currentBuild: 5,
+        client: client(hash: 'a' * 64),
+        url: 'https://x.test/version.json',
+      );
       final badInfo = (await bad.check())!;
       await expectLater(bad.download(badInfo, into: dst), throwsA(isA<Exception>()));
       expect(File('${dst.path}/share-it-9.apk').existsSync(), isFalse, reason: 'fichier corrompu supprimé');
@@ -248,8 +266,8 @@ void main() {
       expect(kindOf('.bashrc'), FileKind.other);
       expect(isInstallableApk('Jeu.APK'), isTrue);
       expect(isBrowsableArchive('a.zip'), isTrue);
-      expect(FileKind.video.readableInApp, isTrue);
-      expect(FileKind.pdf.readableInApp, isFalse);
+      expect(kindOf('rapport.docx'), FileKind.document);
+      expect(kindOf('cours.pptx'), FileKind.presentation);
     });
   });
 }

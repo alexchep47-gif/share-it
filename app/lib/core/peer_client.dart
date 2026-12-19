@@ -43,7 +43,11 @@ class PeerSession {
     for (var attempt = 0; attempt < attempts; attempt++) {
       for (final h in t.hosts) {
         try {
-          final info = await _getJson(c, Uri(scheme: 'http', host: h, port: t.port, path: '/info'), token: t.token);
+          final info = await _getJson(
+            c,
+            Uri(scheme: 'http', host: h, port: t.port, path: '/info'),
+            token: t.token,
+          );
           c.close();
           return PeerSession._(h, t.port, t.token, OfferInfo.fromJson(info));
         } on TransferException catch (e) {
@@ -68,7 +72,11 @@ class PeerSession {
       final j = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
       if (res.statusCode != 200) throw TransferException('${j['error'] ?? 'Connexion refusée'}');
       final token = j['token'] as String;
-      final info = await _getJson(c, Uri(scheme: 'http', host: host, port: port, path: '/info'), token: token);
+      final info = await _getJson(
+        c,
+        Uri(scheme: 'http', host: host, port: port, path: '/info'),
+        token: token,
+      );
       return PeerSession._(host, port, token, OfferInfo.fromJson(info));
     } on TransferException {
       rethrow;
@@ -100,7 +108,7 @@ class PeerSession {
       part.deleteSync();
       have = 0;
     }
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       if (_cancelled) throw TransferException('Transfert annulé');
       try {
         final req = await _client.getUrl(_uri(appUpdate ? '/app.apk' : '/file/${f.id}'));
@@ -164,7 +172,7 @@ String uniquePath(Directory dir, String name) {
   final dot = name.lastIndexOf('.');
   final stem = dot > 0 ? name.substring(0, dot) : name;
   final ext = dot > 0 ? name.substring(dot) : '';
-  for (var i = 1;; i++) {
+  for (var i = 1; ; i++) {
     path = '${dir.path}$sep$stem ($i)$ext';
     if (!File(path).existsSync()) return path;
   }

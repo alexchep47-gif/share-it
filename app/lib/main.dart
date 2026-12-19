@@ -15,17 +15,17 @@ class ShareItApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppScope(
-        state: state,
-        child: ListenableBuilder(
-          listenable: state,
-          builder: (context, _) => MaterialApp(
-            title: 'Share it',
-            debugShowCheckedModeBanner: false,
-            theme: buildTheme(Brightness.light),
-            darkTheme: buildTheme(Brightness.dark),
-            themeMode: state.themeMode,
-            home: const HomeShell(),
-          ),
-        ),
-      );
+    state: state,
+    child: ListenableBuilder(
+      listenable: state,
+      builder: (context, _) => MaterialApp(
+        title: 'Share it',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: state.themeMode,
+        home: const HomeShell(),
+      ),
+    ),
+  );
 }

@@ -44,6 +44,17 @@ android {
         release {
             // Sans clé (build local), on signe avec la clé de debug.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Code Java/Kotlin réduit et ressources inutilisées retirées.
+            isMinifyEnabled = true
+            isShrinkResources = true
+        }
+    }
+
+    // APK universel léger : les bibliothèques natives (une par architecture)
+    // sont compressées dans l'APK au lieu d'y être stockées brutes.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 }

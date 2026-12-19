@@ -106,23 +106,26 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title ?? 'Connexion manuelle'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (host == null) ...[
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (host == null) ...[
+              TextField(
+                controller: addr,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(labelText: 'Adresse (ex. 192.168.1.20:41000)'),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
-              controller: addr,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'Adresse (ex. 192.168.1.20:41000)'),
+              controller: pin,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              decoration: const InputDecoration(labelText: 'Code PIN affiché sur l’autre appareil'),
             ),
-            const SizedBox(height: 12),
           ],
-          TextField(
-            controller: pin,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            maxLength: 4,
-            decoration: const InputDecoration(labelText: 'Code PIN affiché sur l’autre appareil'),
-          ),
-        ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Se connecter')),
@@ -151,42 +154,50 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
             children: [
-              Text('Scanne le QR code affiché sur l’appareil qui envoie.',
-                  style: t.textTheme.bodySmall?.copyWith(fontSize: 15)),
+              Text('Scanne le QR code affiché sur l’appareil qui envoie.', style: t.textTheme.bodySmall?.copyWith(fontSize: 15)),
               const SizedBox(height: 14),
               AspectRatio(
                 aspectRatio: 1,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(24),
-                  child: Stack(fit: StackFit.expand, children: [
-                    Container(color: t.colorScheme.surfaceContainer),
-                    if (_camera == true && !_busy) MobileScanner(onDetect: _onDetect),
-                    if (_camera == false)
-                      EmptyState(
-                        icon: Icons.no_photography_rounded,
-                        title: 'Caméra non autorisée',
-                        text: 'Elle sert uniquement à lire le QR code.',
-                        action: OutlinedButton(onPressed: Perms.openSettings, child: const Text('Ouvrir les réglages')),
-                      ),
-                    if (_busy)
-                      Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const CircularProgressIndicator(),
-                          const SizedBox(height: 16),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: Text(_status ?? 'Connexion…', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(color: t.colorScheme.surfaceContainer),
+                      if (_camera == true && !_busy) MobileScanner(onDetect: _onDetect),
+                      if (_camera == false)
+                        EmptyState(
+                          icon: Icons.no_photography_rounded,
+                          title: 'Caméra non autorisée',
+                          text: 'Elle sert uniquement à lire le QR code.',
+                          action: OutlinedButton(onPressed: Perms.openSettings, child: const Text('Ouvrir les réglages')),
+                        ),
+                      if (_busy)
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const CircularProgressIndicator(),
+                              const SizedBox(height: 16),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: Text(_status ?? 'Connexion…', textAlign: TextAlign.center, style: t.textTheme.titleMedium),
+                              ),
+                            ],
                           ),
-                        ]),
-                      ),
-                    if (_camera == true && !_busy) const _Frame(),
-                  ]),
+                        ),
+                      if (_camera == true && !_busy) const _Frame(),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 22),
-              SectionTitle('À proximité', trailing: _nearby.isEmpty
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                  : null),
+              SectionTitle(
+                'À proximité',
+                trailing: _nearby.isEmpty
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                    : null,
+              ),
               if (_nearby.isEmpty)
                 Text('Les appareils qui envoient sur le même Wi-Fi apparaissent ici.', style: t.textTheme.bodySmall),
               for (final d in _nearby)
@@ -218,17 +229,17 @@ class _Frame extends StatelessWidget {
   const _Frame();
   @override
   Widget build(BuildContext context) => IgnorePointer(
-        child: Center(
-          child: FractionallySizedBox(
-            widthFactor: 0.62,
-            heightFactor: 0.62,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 3),
-                borderRadius: BorderRadius.circular(22),
-              ),
-            ),
+    child: Center(
+      child: FractionallySizedBox(
+        widthFactor: 0.62,
+        heightFactor: 0.62,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 3),
+            borderRadius: BorderRadius.circular(22),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }

@@ -51,7 +51,7 @@ class UpdateInfo {
 /// Android refuse toute mise à jour qui n'est pas signée avec la même clé.
 class Updater {
   Updater({required this.currentVersion, required this.currentBuild, http.Client? client, this.url = kUpdateUrl})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   final String currentVersion;
   final int currentBuild;

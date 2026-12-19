@@ -83,13 +83,13 @@ class TransferHost {
   Stream<void> get changes => _changes.stream;
 
   OfferInfo get offer => OfferInfo(
-        deviceName: deviceName,
-        files: files.map((f) => OfferedFile(id: f.id, name: f.name, size: f.size, isApp: f.isApp)).toList(),
-        appVersion: appVersion,
-        appBuild: appBuild,
-        canShareApp: ownApkPath != null,
-        appSize: ownApkPath == null ? 0 : (File(ownApkPath!).existsSync() ? File(ownApkPath!).lengthSync() : 0),
-      );
+    deviceName: deviceName,
+    files: files.map((f) => OfferedFile(id: f.id, name: f.name, size: f.size, isApp: f.isApp)).toList(),
+    appVersion: appVersion,
+    appBuild: appBuild,
+    canShareApp: ownApkPath != null,
+    appSize: ownApkPath == null ? 0 : (File(ownApkPath!).existsSync() ? File(ownApkPath!).lengthSync() : 0),
+  );
 
   Future<void> start() async {
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port, shared: true);
@@ -282,12 +282,14 @@ class TransferHost {
     var sent = start;
     peer.sentByFile[f.id] = sent;
     // Lecture par morceaux : la mémoire reste plate, même pour un fichier de plusieurs Go.
-    await res.addStream(file.openRead(start, end + 1).map((chunk) {
-      sent += chunk.length;
-      peer.sentByFile[f.id] = sent;
-      _notify();
-      return chunk;
-    }));
+    await res.addStream(
+      file.openRead(start, end + 1).map((chunk) {
+        sent += chunk.length;
+        peer.sentByFile[f.id] = sent;
+        _notify();
+        return chunk;
+      }),
+    );
     await res.close();
   }
 }

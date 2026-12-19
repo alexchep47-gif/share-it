@@ -92,4 +92,71 @@ class Native {
       );
     }).toList();
   }
+
+  /// Ouvre un PDF avec le moteur d'Android. Renvoie l'identifiant et la taille de chaque page (en points).
+  static Future<PdfDoc?> pdfOpen(String path) async {
+    final m = await _call<Map<Object?, Object?>>('pdfOpen', {'path': path});
+    if (m == null) return null;
+    final sizes = [
+      for (final s in (m['sizes'] as List? ?? const []))
+        ((s as List)[0] as num).toDouble() / ((s[1] as num).toDouble() == 0 ? 1 : (s[1] as num).toDouble()),
+    ];
+    return PdfDoc((m['id'] as num).toInt(), sizes);
+  }
+
+  /// Image JPEG d'une page, à la largeur demandée (en pixels).
+  static Future<Uint8List?> pdfRender(int id, int page, int width) =>
+      _call<Uint8List>('pdfRender', {'id': id, 'page': page, 'width': width});
+
+  static Future<void> pdfClose(int id) => _call<bool>('pdfClose', {'id': id});
+
+  static Future<ApkInfo?> apkInfo(String path) async {
+    final m = await _call<Map<Object?, Object?>>('apkInfo', {'path': path});
+    if (m == null) return null;
+    return ApkInfo(
+      label: m['label'] as String?,
+      package: '${m['package']}',
+      version: m['version'] as String?,
+      versionCode: (m['versionCode'] as num?)?.toInt(),
+      minSdk: (m['minSdk'] as num?)?.toInt(),
+      targetSdk: (m['targetSdk'] as num?)?.toInt(),
+      permissions: [for (final p in (m['permissions'] as List? ?? const [])) '$p'],
+      icon: m['icon'] as Uint8List?,
+      installedVersion: m['installedVersion'] as String?,
+    );
+  }
+}
+
+class PdfDoc {
+  const PdfDoc(this.id, this.aspectRatios);
+  final int id;
+
+  /// Largeur / hauteur de chaque page.
+  final List<double> aspectRatios;
+  int get pageCount => aspectRatios.length;
+}
+
+class ApkInfo {
+  const ApkInfo({
+    required this.package,
+    required this.permissions,
+    this.label,
+    this.version,
+    this.versionCode,
+    this.minSdk,
+    this.targetSdk,
+    this.icon,
+    this.installedVersion,
+  });
+  final String? label;
+  final String package;
+  final String? version;
+  final int? versionCode;
+  final int? minSdk;
+  final int? targetSdk;
+  final List<String> permissions;
+  final Uint8List? icon;
+
+  /// Version déjà installée sur ce téléphone (null si absente).
+  final String? installedVersion;
 }

@@ -105,31 +105,35 @@ class _SendPickScreenState extends State<SendPickScreen> with SingleTickerProvid
                 indicatorColor: t.colorScheme.primary,
                 labelColor: t.colorScheme.onSurface,
                 unselectedLabelColor: t.colorScheme.onSurfaceVariant,
-                tabs: const [Tab(text: 'Fichiers'), Tab(text: 'Applications')],
+                tabs: const [
+                  Tab(text: 'Fichiers'),
+                  Tab(text: 'Applications'),
+                ],
               )
             : null,
       ),
       body: SafeArea(
         child: Constrained(
-          child: Column(children: [
-            Expanded(
-              child: TabBarView(controller: _tabs, children: [
-                _filesTab(t),
-                if (Native.supported) _appsTab(t),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: FilledButton.icon(
-                key: const Key('send-button'),
-                onPressed: _selected.isEmpty ? null : _send,
-                icon: const Icon(Icons.north_east_rounded),
-                label: Text(_selected.isEmpty
-                    ? 'Choisis ce que tu veux envoyer'
-                    : 'Envoyer ${_selected.length} élément${_selected.length > 1 ? 's' : ''} · ${formatBytes(_total)}'),
+          child: Column(
+            children: [
+              Expanded(
+                child: TabBarView(controller: _tabs, children: [_filesTab(t), if (Native.supported) _appsTab(t)]),
               ),
-            ),
-          ]),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: FilledButton.icon(
+                  key: const Key('send-button'),
+                  onPressed: _selected.isEmpty ? null : _send,
+                  icon: const Icon(Icons.north_east_rounded),
+                  label: Text(
+                    _selected.isEmpty
+                        ? 'Choisis ce que tu veux envoyer'
+                        : 'Envoyer ${_selected.length} élément${_selected.length > 1 ? 's' : ''} · ${formatBytes(_total)}',
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -140,13 +144,21 @@ class _SendPickScreenState extends State<SendPickScreen> with SingleTickerProvid
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       children: [
-        Row(children: [
-          Expanded(child: _Source(icon: Icons.photo_library_rounded, label: 'Photos & vidéos', onTap: () => _pick(FileType.media))),
-          const SizedBox(width: 10),
-          Expanded(child: _Source(icon: Icons.library_music_rounded, label: 'Musique', onTap: () => _pick(FileType.audio))),
-          const SizedBox(width: 10),
-          Expanded(child: _Source(icon: Icons.folder_open_rounded, label: 'Tous fichiers', onTap: () => _pick(FileType.any))),
-        ]),
+        Row(
+          children: [
+            Expanded(
+              child: _Source(icon: Icons.photo_library_rounded, label: 'Photos & vidéos', onTap: () => _pick(FileType.media)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _Source(icon: Icons.library_music_rounded, label: 'Musique', onTap: () => _pick(FileType.audio)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _Source(icon: Icons.folder_open_rounded, label: 'Tous fichiers', onTap: () => _pick(FileType.any)),
+            ),
+          ],
+        ),
         if (_picking) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
         const SizedBox(height: 18),
         if (_selected.isNotEmpty) SectionTitle('Sélection · ${formatBytes(_total)}'),
@@ -155,7 +167,9 @@ class _SendPickScreenState extends State<SendPickScreen> with SingleTickerProvid
             title: s.name,
             subtitle: '${s.isApp ? 'Application' : kindOf(s.name).label} · ${formatBytes(s.size)}',
             kind: kindOf(s.name),
-            leading: s.icon != null ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(s.icon!, width: 46, height: 46)) : null,
+            leading: s.icon != null
+                ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(s.icon!, width: 46, height: 46))
+                : null,
             trailing: IconButton(
               tooltip: 'Retirer',
               icon: const Icon(Icons.close_rounded),
@@ -176,48 +190,53 @@ class _SendPickScreenState extends State<SendPickScreen> with SingleTickerProvid
   }
 
   Widget _appsTab(ThemeData t) => FutureBuilder<List<InstalledApp>>(
-        future: _apps,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError || !snap.hasData) {
-            return const EmptyState(
-                icon: Icons.apps_rounded, title: 'Applications indisponibles', text: 'Impossible de lister les applications.');
-          }
-          final apps = snap.data!
-              .where((a) => !a.split && (_query.isEmpty || a.label.toLowerCase().contains(_query.toLowerCase())))
-              .toList();
-          return Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: TextField(
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(hintText: 'Rechercher une application', prefixIcon: Icon(Icons.search_rounded)),
-              ),
+    future: _apps,
+    builder: (context, snap) {
+      if (snap.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snap.hasError || !snap.hasData) {
+        return const EmptyState(
+          icon: Icons.apps_rounded,
+          title: 'Applications indisponibles',
+          text: 'Impossible de lister les applications.',
+        );
+      }
+      final apps = snap.data!
+          .where((a) => !a.split && (_query.isEmpty || a.label.toLowerCase().contains(_query.toLowerCase())))
+          .toList();
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: const InputDecoration(hintText: 'Rechercher une application', prefixIcon: Icon(Icons.search_rounded)),
             ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                itemCount: apps.length,
-                itemBuilder: (c, i) {
-                  final a = apps[i];
-                  final on = _selected.containsKey(a.path);
-                  return FileRow(
-                    title: a.label,
-                    subtitle: '${a.version ?? ''}${a.version != null ? ' · ' : ''}${formatBytes(a.size)}',
-                    leading: a.icon != null
-                        ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(a.icon!, width: 46, height: 46))
-                        : const KindBadge(FileKind.app),
-                    onTap: () => _toggleApp(a),
-                    trailing: Checkbox(value: on, onChanged: (_) => _toggleApp(a)),
-                  );
-                },
-              ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              itemCount: apps.length,
+              itemBuilder: (c, i) {
+                final a = apps[i];
+                final on = _selected.containsKey(a.path);
+                return FileRow(
+                  title: a.label,
+                  subtitle: '${a.version ?? ''}${a.version != null ? ' · ' : ''}${formatBytes(a.size)}',
+                  leading: a.icon != null
+                      ? ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(a.icon!, width: 46, height: 46))
+                      : const KindBadge(FileKind.app),
+                  onTap: () => _toggleApp(a),
+                  trailing: Checkbox(value: on, onChanged: (_) => _toggleApp(a)),
+                );
+              },
             ),
-          ]);
-        },
+          ),
+        ],
       );
+    },
+  );
 }
 
 class _Source extends StatelessWidget {
@@ -237,11 +256,13 @@ class _Source extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
-          child: Column(children: [
-            Icon(icon, size: 30, color: t.colorScheme.onSurface),
-            const SizedBox(height: 8),
-            Text(label, textAlign: TextAlign.center, style: t.textTheme.labelLarge),
-          ]),
+          child: Column(
+            children: [
+              Icon(icon, size: 30, color: t.colorScheme.onSurface),
+              const SizedBox(height: 8),
+              Text(label, textAlign: TextAlign.center, style: t.textTheme.labelLarge),
+            ],
+          ),
         ),
       ),
     );

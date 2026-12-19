@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -35,6 +38,10 @@ class MainActivity : FlutterActivity() {
     private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
     private var joinCallback: ConnectivityManager.NetworkCallback? = null
     private var multicastLock: WifiManager.MulticastLock? = null
+    // PdfRenderer n'est pas utilisable depuis plusieurs fils : un exécuteur dédié.
+    private val pdfIo = Executors.newSingleThreadExecutor()
+    private val pdfs = HashMap<Int, Pair<ParcelFileDescriptor, PdfRenderer>>()
+    private var nextPdf = 1
 
     private val wifi: WifiManager
         get() = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -71,6 +78,15 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "sdk" -> result.success(Build.VERSION.SDK_INT)
+                "pdfOpen" -> pdfOpen(call.argument<String>("path") ?: "", result)
+                "pdfRender" -> pdfRender(
+                    call.argument<Int>("id") ?: 0,
+                    call.argument<Int>("page") ?: 0,
+                    call.argument<Int>("width") ?: 1080,
+                    result
+                )
+                "pdfClose" -> { pdfClose(call.argument<Int>("id") ?: 0); result.success(true) }
+                "apkInfo" -> apkInfo(call.argument<String>("path") ?: "", result)
                 else -> result.notImplemented()
             }
         } catch (e: Exception) {
@@ -239,6 +255,116 @@ class MainActivity : FlutterActivity() {
         out.toByteArray()
     } catch (_: Exception) { null }
 
+    // ------------------------------------------------------------ lecteur PDF intégré
+
+    private fun pdfOpen(path: String, result: MethodChannel.Result) {
+        pdfIo.execute {
+            try {
+                val fd = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+                val renderer = try {
+                    PdfRenderer(fd)
+                } catch (e: Exception) {
+                    fd.close()
+                    throw e
+                }
+                val sizes = ArrayList<List<Int>>()
+                for (i in 0 until renderer.pageCount) {
+                    val page = renderer.openPage(i)
+                    sizes.add(listOf(page.width, page.height))
+                    page.close()
+                }
+                val id = nextPdf++
+                pdfs[id] = Pair(fd, renderer)
+                main.post { result.success(mapOf("id" to id, "sizes" to sizes)) }
+            } catch (e: SecurityException) {
+                main.post { result.error("pdf", "protected", null) }
+            } catch (e: Exception) {
+                main.post { result.error("pdf", e.message ?: "pdf", null) }
+            }
+        }
+    }
+
+    private fun pdfRender(id: Int, index: Int, width: Int, result: MethodChannel.Result) {
+        pdfIo.execute {
+            try {
+                val renderer = pdfs[id]?.second ?: throw IllegalStateException("closed")
+                val page = renderer.openPage(index)
+                try {
+                    val w = width.coerceIn(64, 3000)
+                    val h = (w.toLong() * page.height / maxOf(1, page.width)).toInt().coerceIn(1, 6000)
+                    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val out = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    bmp.recycle()
+                    val bytes = out.toByteArray()
+                    main.post { result.success(bytes) }
+                } finally {
+                    page.close()
+                }
+            } catch (e: Exception) {
+                main.post { result.error("pdf", e.message ?: "render", null) }
+            }
+        }
+    }
+
+    private fun pdfClose(id: Int) {
+        pdfIo.execute {
+            val p = pdfs.remove(id) ?: return@execute
+            try { p.second.close() } catch (_: Exception) {}
+            try { p.first.close() } catch (_: Exception) {}
+        }
+    }
+
+    // ------------------------------------------------------------ fiche d'un APK reçu
+
+    private fun apkInfo(path: String, result: MethodChannel.Result) {
+        io.execute {
+            try {
+                val pm = packageManager
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageArchiveInfo(path, android.content.pm.PackageManager.GET_PERMISSIONS)
+                    ?: throw IllegalArgumentException("invalid")
+                val app = info.applicationInfo
+                var label: String? = null
+                var icon: ByteArray? = null
+                var minSdk: Int? = null
+                var targetSdk: Int? = null
+                if (app != null) {
+                    app.sourceDir = path
+                    app.publicSourceDir = path
+                    label = try { app.loadLabel(pm).toString() } catch (_: Exception) { null }
+                    icon = try { iconPng(app.loadIcon(pm)) } catch (_: Exception) { null }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) minSdk = app.minSdkVersion
+                    targetSdk = app.targetSdkVersion
+                }
+                val installed = try {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(info.packageName, 0).versionName ?: ""
+                } catch (_: Exception) { null }
+                val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+                val map = mapOf(
+                    "label" to label,
+                    "package" to info.packageName,
+                    "version" to info.versionName,
+                    "versionCode" to versionCode,
+                    "minSdk" to minSdk,
+                    "targetSdk" to targetSdk,
+                    "permissions" to (info.requestedPermissions?.toList() ?: emptyList<String>()),
+                    "icon" to icon,
+                    "installedVersion" to installed
+                )
+                main.post { result.success(map) }
+            } catch (e: Exception) {
+                main.post { result.error("apk", e.message ?: "apk", null) }
+            }
+        }
+    }
+
     private fun setMulticast(on: Boolean) {
         if (on) {
             if (multicastLock == null) {
@@ -254,6 +380,13 @@ class MainActivity : FlutterActivity() {
         stopHotspot()
         leaveWifi()
         try { multicastLock?.release() } catch (_: Exception) {}
+        pdfIo.execute {
+            for (p in pdfs.values) {
+                try { p.second.close() } catch (_: Exception) {}
+                try { p.first.close() } catch (_: Exception) {}
+            }
+            pdfs.clear()
+        }
         super.onDestroy()
     }
 }

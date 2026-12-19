@@ -25,8 +25,7 @@ class HostScreen extends StatefulWidget {
   final List<SendItem> items;
   final bool useHotspot;
 
-  static Route<void> route(List<SendItem> items) =>
-      MaterialPageRoute(builder: (_) => HostScreen(items: items));
+  static Route<void> route(List<SendItem> items) => MaterialPageRoute(builder: (_) => HostScreen(items: items));
 
   @override
   State<HostScreen> createState() => _HostScreenState();
@@ -119,9 +118,7 @@ class _HostScreenState extends State<HostScreen> {
     });
     if (!mounted) return;
     setState(() {
-      _mode = _ips.isEmpty && _hotspot == null
-          ? _Mode.failed
-          : (_hotspot != null ? _Mode.hotspot : _Mode.localNetwork);
+      _mode = _ips.isEmpty && _hotspot == null ? _Mode.failed : (_hotspot != null ? _Mode.hotspot : _Mode.localNetwork);
       if (_mode == _Mode.failed) {
         _error = 'Aucun réseau : active le Wi-Fi ou ton point d’accès, puis réessaie.';
       }
@@ -158,18 +155,17 @@ class _HostScreenState extends State<HostScreen> {
               if (_mode == _Mode.starting)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 80),
-                  child: Column(children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 18),
-                    Text('Création de la connexion…'),
-                  ]),
+                  child: Column(children: [CircularProgressIndicator(), SizedBox(height: 18), Text('Création de la connexion…')]),
                 )
               else if (_mode == _Mode.failed)
                 EmptyState(
                   icon: Icons.wifi_off_rounded,
                   title: 'Connexion impossible',
                   text: _error ?? '',
-                  action: SizedBox(width: 220, child: FilledButton(onPressed: _start, child: const Text('Réessayer'))),
+                  action: SizedBox(
+                    width: 220,
+                    child: FilledButton(onPressed: _start, child: const Text('Réessayer')),
+                  ),
                 )
               else if (h != null && ticket != null) ...[
                 Text(
@@ -181,33 +177,45 @@ class _HostScreenState extends State<HostScreen> {
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(22),
-                    child: Column(children: [
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-                        child: QrImageView(
-                          key: const Key('connect-qr'),
-                          data: ticket.encode(),
-                          size: 220,
-                          backgroundColor: Colors.white,
-                          eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.circle, color: Color(0xFF111111)),
-                          dataModuleStyle: const QrDataModuleStyle(
-                              dataModuleShape: QrDataModuleShape.circle, color: Color(0xFF111111)),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                          child: QrImageView(
+                            key: const Key('connect-qr'),
+                            data: ticket.encode(),
+                            size: 220,
+                            backgroundColor: Colors.white,
+                            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.circle, color: Color(0xFF111111)),
+                            dataModuleStyle: const QrDataModuleStyle(
+                              dataModuleShape: QrDataModuleShape.circle,
+                              color: Color(0xFF111111),
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(h.deviceName, style: t.textTheme.titleLarge),
-                      const SizedBox(height: 6),
-                      Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-                        Pill(_mode == _Mode.hotspot ? 'Point d’accès Share it' : 'Même Wi-Fi',
-                            icon: _mode == _Mode.hotspot ? Icons.wifi_tethering_rounded : Icons.wifi_rounded, positive: true),
-                        Pill('Code PIN ${h.pin}', icon: Icons.pin_rounded),
-                      ]),
-                      if (_hotspot != null) ...[
-                        const SizedBox(height: 12),
-                        Text('Réseau « ${_hotspot!.ssid} »', style: t.textTheme.bodySmall),
+                        const SizedBox(height: 18),
+                        Text(h.deviceName, style: t.textTheme.titleLarge),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            Pill(
+                              _mode == _Mode.hotspot ? 'Point d’accès Share it' : 'Même Wi-Fi',
+                              icon: _mode == _Mode.hotspot ? Icons.wifi_tethering_rounded : Icons.wifi_rounded,
+                              positive: true,
+                            ),
+                            Pill('Code PIN ${h.pin}', icon: Icons.pin_rounded),
+                          ],
+                        ),
+                        if (_hotspot != null) ...[
+                          const SizedBox(height: 12),
+                          Text('Réseau « ${_hotspot!.ssid} »', style: t.textTheme.bodySmall),
+                        ],
                       ],
-                    ]),
+                    ),
                   ),
                 ),
                 if (_error != null) ...[
@@ -231,11 +239,13 @@ class _HostScreenState extends State<HostScreen> {
                 if (h.peers.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(children: [
-                      const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                      const SizedBox(width: 12),
-                      Text('En attente d’un appareil…', style: t.textTheme.bodySmall?.copyWith(fontSize: 14)),
-                    ]),
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SizedBox(width: 12),
+                        Text('En attente d’un appareil…', style: t.textTheme.bodySmall?.copyWith(fontSize: 14)),
+                      ],
+                    ),
                   ),
                 for (final p in h.peers.values) _PeerCard(peer: p, total: h.totalSize),
                 const SizedBox(height: 8),
@@ -275,20 +285,27 @@ class _PeerCard extends StatelessWidget {
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(peer.finished ? Icons.check_circle_rounded : Icons.phone_android_rounded,
-                  color: peer.finished ? Brand.success : t.colorScheme.onSurface),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Appareil ${peer.address}', style: t.textTheme.titleMedium)),
-              Text(peer.finished ? 'Reçu' : '${(ratio * 100).round()} %', style: t.textTheme.labelLarge),
-            ]),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(value: peer.finished ? 1 : ratio, minHeight: 6),
-            ),
-          ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    peer.finished ? Icons.check_circle_rounded : Icons.phone_android_rounded,
+                    color: peer.finished ? Brand.success : t.colorScheme.onSurface,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Appareil ${peer.address}', style: t.textTheme.titleMedium)),
+                  Text(peer.finished ? 'Reçu' : '${(ratio * 100).round()} %', style: t.textTheme.labelLarge),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(value: peer.finished ? 1 : ratio, minHeight: 6),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -303,7 +320,6 @@ Future<void> shareThisApp(BuildContext context) async {
     return;
   }
   if (!context.mounted) return;
-  Navigator.of(context).push(HostScreen.route([
-    SendItem(name: 'Share it.apk', path: path, size: File(path).lengthSync(), isApp: true),
-  ]));
+  Navigator.of(context)
+      .push(HostScreen.route([SendItem(name: 'Share it.apk', path: path, size: File(path).lengthSync(), isApp: true)]));
 }

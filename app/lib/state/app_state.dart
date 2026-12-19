@@ -17,10 +17,7 @@ class AppState extends ChangeNotifier {
       _prefs.setString('deviceName', name);
     }
     _deviceName = name;
-    _themeMode = ThemeMode.values.firstWhere(
-      (m) => m.name == _prefs.getString('theme'),
-      orElse: () => ThemeMode.dark,
-    );
+    _themeMode = ThemeMode.values.firstWhere((m) => m.name == _prefs.getString('theme'), orElse: () => ThemeMode.dark);
   }
 
   static Future<AppState> load() async {

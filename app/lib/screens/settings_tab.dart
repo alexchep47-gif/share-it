@@ -23,9 +23,12 @@ class _SettingsTabState extends State<SettingsTab> {
     if (!mounted) return;
     setState(() => _checking = false);
     if (u == null) {
-      showInfo(context, kUpdateUrl.isEmpty
-          ? 'Mises à jour en ligne non configurées pour cette version.'
-          : 'Share it est à jour (ou pas de connexion).');
+      showInfo(
+        context,
+        kUpdateUrl.isEmpty
+            ? 'Mises à jour en ligne non configurées pour cette version.'
+            : 'Share it est à jour (ou pas de connexion).',
+      );
     }
   }
 
@@ -33,8 +36,10 @@ class _SettingsTabState extends State<SettingsTab> {
     final s = AppScope.read(context);
     setState(() => _progress = 0);
     try {
-      final path = await Updater(currentVersion: s.version, currentBuild: s.build)
-          .download(u, onProgress: (p) => mounted ? setState(() => _progress = p) : null);
+      final path = await Updater(
+        currentVersion: s.version,
+        currentBuild: s.build,
+      ).download(u, onProgress: (p) => mounted ? setState(() => _progress = p) : null);
       final err = await Updater.install(path);
       if (err != null && mounted) showInfo(context, 'Installation impossible : $err');
     } catch (e) {
@@ -105,39 +110,39 @@ class _SettingsTabState extends State<SettingsTab> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Version ${s.version} (${s.build})', style: t.textTheme.titleMedium),
-                const SizedBox(height: 6),
-                if (u != null) ...[
-                  Text('Nouvelle version ${u.version} disponible.', style: t.textTheme.bodyMedium),
-                  if (u.notes.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text(u.notes, style: t.textTheme.bodySmall),
-                  ],
-                  const SizedBox(height: 14),
-                  if (_progress != null)
-                    LinearProgressIndicator(value: _progress)
-                  else
-                    FilledButton.icon(
-                      onPressed: () => _install(u),
-                      icon: const Icon(Icons.system_update_rounded),
-                      label: const Text('Télécharger et installer'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Version ${s.version} (${s.build})', style: t.textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  if (u != null) ...[
+                    Text('Nouvelle version ${u.version} disponible.', style: t.textTheme.bodyMedium),
+                    if (u.notes.isNotEmpty) ...[const SizedBox(height: 6), Text(u.notes, style: t.textTheme.bodySmall)],
+                    const SizedBox(height: 14),
+                    if (_progress != null)
+                      LinearProgressIndicator(value: _progress)
+                    else
+                      FilledButton.icon(
+                        onPressed: () => _install(u),
+                        icon: const Icon(Icons.system_update_rounded),
+                        label: const Text('Télécharger et installer'),
+                      ),
+                  ] else ...[
+                    Text(
+                      'Avec internet : mise à jour vérifiée (empreinte SHA-256). Sans internet : un ami qui a une version plus récente te la transmet pendant un échange.',
+                      style: t.textTheme.bodySmall,
                     ),
-                ] else ...[
-                  Text(
-                    'Avec internet : mise à jour vérifiée (empreinte SHA-256). Sans internet : un ami qui a une version plus récente te la transmet pendant un échange.',
-                    style: t.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: _checking ? null : _check,
-                    icon: _checking
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.refresh_rounded),
-                    label: const Text('Rechercher une mise à jour'),
-                  ),
+                    const SizedBox(height: 14),
+                    OutlinedButton.icon(
+                      onPressed: _checking ? null : _check,
+                      icon: _checking
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh_rounded),
+                      label: const Text('Rechercher une mise à jour'),
+                    ),
+                  ],
                 ],
-              ]),
+              ),
             ),
           ),
           const SizedBox(height: 20),
@@ -147,9 +152,7 @@ class _SettingsTabState extends State<SettingsTab> {
             label: const Text('Donner Share it à un ami (hors ligne)'),
           ),
           const SizedBox(height: 28),
-          Center(
-            child: Text('Aucun compte · Aucune donnée envoyée sur internet', style: t.textTheme.bodySmall),
-          ),
+          Center(child: Text('Aucun compte · Aucune donnée envoyée sur internet', style: t.textTheme.bodySmall)),
         ],
       ),
     );

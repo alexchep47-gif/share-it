@@ -33,16 +33,17 @@ class _HomeShellState extends State<HomeShell> {
     const titles = ['Share it', 'Fichiers reçus', 'Réglages'];
     return Scaffold(
       appBar: AppBar(
-        title: _tab == 0
-            ? const Row(children: [AppLogo(size: 30), SizedBox(width: 10), Text('Share it')])
-            : Text(titles[_tab]),
+        title: _tab == 0 ? const Row(children: [AppLogo(size: 30), SizedBox(width: 10), Text('Share it')]) : Text(titles[_tab]),
       ),
       body: SafeArea(
-        child: IndexedStack(index: _tab, children: [
-          HomeTab(onOpenTab: (i) => setState(() => _tab = i)),
-          const FilesTab(),
-          const SettingsTab(),
-        ]),
+        child: IndexedStack(
+          index: _tab,
+          children: [
+            HomeTab(onOpenTab: (i) => setState(() => _tab = i)),
+            const FilesTab(),
+            const SettingsTab(),
+          ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
@@ -103,8 +104,16 @@ class HomeTab extends StatelessWidget {
           const SizedBox(height: 28),
           const SectionTitle('Comment ça marche'),
           const _Step(n: 1, title: 'Choisis quoi envoyer', text: 'Fichiers de tout type ou applications installées.'),
-          const _Step(n: 2, title: 'Un QR code apparaît', text: 'Ton téléphone crée son propre point d’accès : ni Wi-Fi ni données mobiles.'),
-          const _Step(n: 3, title: 'L’autre le scanne', text: 'Il se connecte tout seul et reçoit à pleine vitesse. Aucun compte.'),
+          const _Step(
+            n: 2,
+            title: 'Un QR code apparaît',
+            text: 'Ton téléphone crée son propre point d’accès : ni Wi-Fi ni données mobiles.',
+          ),
+          const _Step(
+            n: 3,
+            title: 'L’autre le scanne',
+            text: 'Il se connecte tout seul et reçoit à pleine vitesse. Aucun compte.',
+          ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: () => shareThisApp(context),
@@ -142,58 +151,68 @@ class _FilesTabState extends State<FilesTab> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<ReceivedFile>>(
-        future: _future,
-        builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final all = snap.data!;
-          if (all.isEmpty) {
-            return const EmptyState(
-              icon: Icons.folder_open_rounded,
-              title: 'Aucun fichier reçu',
-              text: 'Ce que tu reçois apparaît ici, prêt à être ouvert.',
-            );
-          }
-          final kinds = {for (final f in all) f.kind}.toList()..sort((a, b) => a.index.compareTo(b.index));
-          final shown = _filter == null ? all : all.where((f) => f.kind == _filter).toList();
-          return Constrained(
-            child: RefreshIndicator(
-              onRefresh: () async {
-                setState(() => _future = Storage.listReceived());
-                await _future;
-              },
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                children: [
-                  SizedBox(
-                    height: 40,
-                    child: ListView(scrollDirection: Axis.horizontal, children: [
-                      _chip('Tout (${all.length})', _filter == null, () => setState(() => _filter = null)),
-                      for (final k in kinds) _chip(k.label, _filter == k, () => setState(() => _filter = k)),
-                    ]),
-                  ),
-                  const SizedBox(height: 10),
-                  for (final f in shown)
-                    FileRow(
-                      title: f.name,
-                      kind: f.kind,
-                      subtitle: '${f.kind.label} · ${formatBytes(f.size)} · ${relativeDate(f.modified)}',
-                      onTap: () => Navigator.of(context).push(ViewerScreen.route(f.file)),
-                    ),
-                ],
+    future: _future,
+    builder: (context, snap) {
+      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      final all = snap.data!;
+      if (all.isEmpty) {
+        return const EmptyState(
+          icon: Icons.folder_open_rounded,
+          title: 'Aucun fichier reçu',
+          text: 'Ce que tu reçois apparaît ici, prêt à être ouvert.',
+        );
+      }
+      final kinds = {for (final f in all) f.kind}.toList()..sort((a, b) => a.index.compareTo(b.index));
+      final shown = _filter == null ? all : all.where((f) => f.kind == _filter).toList();
+      return Constrained(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            setState(() => _future = Storage.listReceived());
+            await _future;
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            children: [
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _chip('Tout (${all.length})', _filter == null, () => setState(() => _filter = null)),
+                    for (final k in kinds) _chip(k.label, _filter == k, () => setState(() => _filter = k)),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+              const SizedBox(height: 10),
+              for (final f in shown)
+                FileRow(
+                  title: f.name,
+                  kind: f.kind,
+                  subtitle: '${f.kind.label} · ${formatBytes(f.size)} · ${relativeDate(f.modified)}',
+                  onTap: () => Navigator.of(context).push(ViewerScreen.route(f.file)),
+                ),
+            ],
+          ),
+        ),
       );
+    },
+  );
 
   Widget _chip(String label, bool on, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(label: Text(label), selected: on, onSelected: (_) => onTap(), showCheckmark: false),
-      );
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(label: Text(label), selected: on, onSelected: (_) => onTap(), showCheckmark: false),
+  );
 }
 
 class _ActionCard extends StatelessWidget {
-  const _ActionCard({super.key, required this.icon, required this.title, required this.text, required this.onTap, this.primary = false});
+  const _ActionCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.text,
+    required this.onTap,
+    this.primary = false,
+  });
   final IconData icon;
   final String title;
   final String text;
@@ -213,25 +232,30 @@ class _ActionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         child: Padding(
           padding: const EdgeInsets.all(22),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: t.textTheme.headlineSmall?.copyWith(color: fg)),
-                const SizedBox(height: 6),
-                Text(text, style: t.textTheme.bodyMedium?.copyWith(color: fg.withValues(alpha: 0.78))),
-              ]),
-            ),
-            const SizedBox(width: 16),
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: primary ? cs.onPrimary.withValues(alpha: 0.12) : cs.surfaceContainerHigh,
-                shape: BoxShape.circle,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: t.textTheme.headlineSmall?.copyWith(color: fg)),
+                    const SizedBox(height: 6),
+                    Text(text, style: t.textTheme.bodyMedium?.copyWith(color: fg.withValues(alpha: 0.78))),
+                  ],
+                ),
               ),
-              child: Icon(icon, color: fg, size: 26),
-            ),
-          ]),
+              const SizedBox(width: 16),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: primary ? cs.onPrimary.withValues(alpha: 0.12) : cs.surfaceContainerHigh,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: fg, size: 26),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -249,23 +273,29 @@ class _Step extends StatelessWidget {
     final t = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: 32,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: t.colorScheme.surfaceContainerHigh, shape: BoxShape.circle),
-          child: Text('$n', style: t.textTheme.labelLarge),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: t.textTheme.titleMedium),
-            const SizedBox(height: 2),
-            Text(text, style: t.textTheme.bodySmall),
-          ]),
-        ),
-      ]),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: t.colorScheme.surfaceContainerHigh, shape: BoxShape.circle),
+            child: Text('$n', style: t.textTheme.labelLarge),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: t.textTheme.titleMedium),
+                const SizedBox(height: 2),
+                Text(text, style: t.textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,492 +1,387 @@
-import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:video_player/video_player.dart';
 
 import '../core/file_types.dart';
+import '../core/peer_client.dart' show uniquePath;
+import '../core/storage.dart';
 import '../state/app_state.dart';
 import '../util/format.dart';
+import '../viewers/apk_view.dart';
+import '../viewers/archive_view.dart';
+import '../viewers/doc_view.dart';
+import '../viewers/ebook.dart';
+import '../viewers/font_view.dart';
+import '../viewers/formats.dart';
+import '../viewers/hex_view.dart';
+import '../viewers/media_view.dart';
+import '../viewers/model.dart';
+import '../viewers/office.dart';
+import '../viewers/pdf_view.dart';
+import '../viewers/text_view.dart';
+import '../viewers/viewer_common.dart';
 import '../widgets/common.dart';
 
-/// Ouvre un fichier selon son extension : image, vidéo, audio, texte, code,
-/// JSON, CSV, contact, archive, application… et « Ouvrir avec » pour le reste.
-class ViewerScreen extends StatelessWidget {
-  const ViewerScreen({super.key, required this.file});
+export '../viewers/text_view.dart' show parseCsv;
+
+const _rasterImages = {
+  'jpg',
+  'jpeg',
+  'jfif',
+  'png',
+  'gif',
+  'webp',
+  'bmp',
+  'dib',
+  'heic',
+  'heif',
+  'avif',
+  'ico',
+  'wbmp',
+  'tif',
+  'tiff',
+  'dng',
+};
+const _docExts = {
+  'docx',
+  'docm',
+  'dotx',
+  'odt',
+  'ott',
+  'pptx',
+  'pptm',
+  'ppsx',
+  'odp',
+  'doc',
+  'dot',
+  'wps',
+  'ppt',
+  'pps',
+  'pages',
+  'key',
+};
+
+/// Ouvre n'importe quel fichier dans le lecteur intégré adapté à son type :
+/// image, vidéo, audio, PDF, Word, Excel, PowerPoint, OpenDocument, livre,
+/// archive, application, police, texte, code, agenda, e-mail… et, pour tout le
+/// reste, le lecteur hexadécimal.
+class ViewerScreen extends StatefulWidget {
+  const ViewerScreen({super.key, required this.file, this.temporary = false, this.forceHex = false});
   final File file;
 
-  static Route<void> route(File f) => MaterialPageRoute(builder: (_) => ViewerScreen(file: f));
+  /// Fichier extrait pour l'aperçu (élément d'archive, pièce jointe) : pas de suppression, mais « Enregistrer ».
+  final bool temporary;
+  final bool forceHex;
 
-  String get name => file.uri.pathSegments.last;
+  static Route<void> route(File f, {bool temporary = false, bool forceHex = false}) => MaterialPageRoute(
+    builder: (_) => ViewerScreen(file: f, temporary: temporary, forceHex: forceHex),
+  );
 
-  Future<void> _openWith(BuildContext context) async {
+  @override
+  State<ViewerScreen> createState() => _ViewerScreenState();
+}
+
+class _ViewerScreenState extends State<ViewerScreen> {
+  late final String _name = widget.file.uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? 'fichier';
+  late final String _nameExt = extensionOf(_name);
+  late final Future<String> _ext = widget.forceHex
+      ? Future.value('')
+      : effectiveExtension(widget.file, _nameExt, isKnownExtension(_nameExt));
+
+  File get file => widget.file;
+
+  Future<void> _openWith() async {
     final r = await OpenFilex.open(file.path);
-    if (r.type != ResultType.done && context.mounted) {
-      showInfo(context, r.type == ResultType.noAppToOpen
-          ? 'Aucune application installée ne sait ouvrir ce fichier.'
-          : 'Ouverture impossible : ${r.message}');
+    if (r.type != ResultType.done && mounted) {
+      showInfo(
+        context,
+        r.type == ResultType.noAppToOpen
+            ? 'Aucune autre application installée ne sait ouvrir ce fichier.'
+            : 'Ouverture impossible.',
+      );
     }
   }
 
-  Future<void> _delete(BuildContext context) async {
-    if (!await confirm(context, 'Supprimer ce fichier ?', name, ok: 'Supprimer', danger: true)) return;
+  void _hex() => Navigator.of(context).push(ViewerScreen.route(file, temporary: true, forceHex: true));
+
+  void _openChild(File f) => Navigator.of(context).push(ViewerScreen.route(f, temporary: true));
+
+  Future<void> _delete() async {
+    if (!await confirm(context, 'Supprimer ce fichier ?', _name, ok: 'Supprimer', danger: true)) return;
     try {
       file.deleteSync();
     } catch (_) {}
-    if (!context.mounted) return;
+    if (!mounted) return;
     AppScope.read(context).filesChanged();
     Navigator.of(context).pop();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final kind = kindOf(name);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            tooltip: 'Partager',
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(file.path)])),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (v) => v == 'open' ? _openWith(context) : _delete(context),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'open', child: Text('Ouvrir avec…')),
-              PopupMenuItem(value: 'delete', child: Text('Supprimer')),
-            ],
-          ),
-        ],
-      ),
-      body: SafeArea(child: _body(context, kind)),
-    );
-  }
-
-  Widget _body(BuildContext context, FileKind kind) {
-    switch (kind) {
-      case FileKind.image:
-        return InteractiveViewer(
-          maxScale: 8,
-          child: Center(
-            child: Image.file(
-              file,
-              errorBuilder: (_, _, _) => _Fallback(file: file, kind: kind, onOpen: () => _openWith(context),
-                  note: 'Ce format d’image ne s’affiche pas ici.'),
-            ),
-          ),
-        );
-      case FileKind.video:
-      case FileKind.audio:
-        return _MediaPlayer(file: file, audio: kind == FileKind.audio, onOpenWith: () => _openWith(context));
-      case FileKind.text:
-      case FileKind.code:
-      case FileKind.data:
-      case FileKind.table:
-      case FileKind.contact:
-        return _TextLike(file: file, kind: kind);
-      case FileKind.archive:
-        return isBrowsableArchive(name)
-            ? _ArchiveList(file: file, onOpen: () => _openWith(context))
-            : _Fallback(file: file, kind: kind, onOpen: () => _openWith(context));
-      case FileKind.app:
-        return _Fallback(
-          file: file,
-          kind: kind,
-          primaryLabel: isInstallableApk(name) ? 'Installer l’application' : 'Ouvrir avec…',
-          primaryIcon: isInstallableApk(name) ? Icons.install_mobile_rounded : Icons.open_in_new_rounded,
-          note: isInstallableApk(name)
-              ? 'Android te demandera de confirmer l’installation. N’installe que des applications de confiance.'
-              : 'Ce type d’application ne s’installe pas sur Android.',
-          onOpen: () => _openWith(context),
-        );
-      default:
-        return _Fallback(file: file, kind: kind, onOpen: () => _openWith(context));
-    }
-  }
-}
-
-/// Fiche du fichier + action principale (ouvrir / installer).
-class _Fallback extends StatelessWidget {
-  const _Fallback({
-    required this.file,
-    required this.kind,
-    required this.onOpen,
-    this.note,
-    this.primaryLabel = 'Ouvrir avec une autre application',
-    this.primaryIcon = Icons.open_in_new_rounded,
-  });
-  final File file;
-  final FileKind kind;
-  final VoidCallback onOpen;
-  final String? note;
-  final String primaryLabel;
-  final IconData primaryIcon;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    final st = file.statSync();
-    final ext = extensionOf(file.path);
-    return Center(
-      child: Constrained(
-        maxWidth: 460,
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            KindBadge(kind, size: 88),
-            const SizedBox(height: 20),
-            Text(file.uri.pathSegments.last, textAlign: TextAlign.center, style: t.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text('${kind.label}${ext.isNotEmpty ? ' .$ext' : ''} · ${formatBytes(st.size)} · ${relativeDate(st.modified)}',
-                style: t.textTheme.bodySmall),
-            if (note != null) ...[
-              const SizedBox(height: 14),
-              Text(note!, textAlign: TextAlign.center, style: t.textTheme.bodySmall),
-            ],
-            const SizedBox(height: 26),
-            FilledButton.icon(onPressed: onOpen, icon: Icon(primaryIcon), label: Text(primaryLabel)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _MediaPlayer extends StatefulWidget {
-  const _MediaPlayer({required this.file, required this.audio, required this.onOpenWith});
-  final File file;
-  final bool audio;
-  final VoidCallback onOpenWith;
-
-  @override
-  State<_MediaPlayer> createState() => _MediaPlayerState();
-}
-
-class _MediaPlayerState extends State<_MediaPlayer> {
-  late final VideoPlayerController _c = VideoPlayerController.file(widget.file);
-  bool _ready = false;
-  bool _error = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.initialize().then((_) {
-      if (!mounted) return;
-      setState(() => _ready = true);
-      _c.play();
-    }).catchError((Object _) {
-      if (mounted) setState(() => _error = true);
-    });
-    _c.addListener(() {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  String _fmt(Duration d) =>
-      '${d.inMinutes.remainder(60).toString().padLeft(2, '0')}:${d.inSeconds.remainder(60).toString().padLeft(2, '0')}';
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    if (_error) {
-      return _Fallback(
-        file: widget.file,
-        kind: widget.audio ? FileKind.audio : FileKind.video,
-        onOpen: widget.onOpenWith,
-        note: 'Ce format n’est pas lu par le lecteur intégré.',
-      );
-    }
-    if (!_ready) return const Center(child: CircularProgressIndicator());
-    final v = _c.value;
-    final pos = v.position, dur = v.duration;
-    return Column(children: [
-      Expanded(
-        child: Center(
-          child: widget.audio
-              ? Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: 200,
-                    height: 200,
-                    decoration: BoxDecoration(color: t.colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(40)),
-                    child: Icon(Icons.graphic_eq_rounded, size: 96, color: t.colorScheme.onSurface),
-                  ),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Text(widget.file.uri.pathSegments.last, textAlign: TextAlign.center, style: t.textTheme.titleLarge),
-                  ),
-                ])
-              : AspectRatio(aspectRatio: v.aspectRatio, child: VideoPlayer(_c)),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(children: [
-          Slider(
-            value: pos.inMilliseconds.clamp(0, dur.inMilliseconds).toDouble(),
-            max: dur.inMilliseconds <= 0 ? 1 : dur.inMilliseconds.toDouble(),
-            onChanged: (x) => _c.seekTo(Duration(milliseconds: x.round())),
-          ),
-          Row(children: [
-            Text(_fmt(pos), style: t.textTheme.bodySmall),
-            const Spacer(),
-            IconButton(
-              iconSize: 30,
-              onPressed: () => _c.seekTo(pos - const Duration(seconds: 10)),
-              icon: const Icon(Icons.replay_10_rounded),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filled(
-              iconSize: 38,
-              onPressed: () => v.isPlaying ? _c.pause() : _c.play(),
-              icon: Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              iconSize: 30,
-              onPressed: () => _c.seekTo(pos + const Duration(seconds: 10)),
-              icon: const Icon(Icons.forward_10_rounded),
-            ),
-            const Spacer(),
-            Text(_fmt(dur), style: t.textTheme.bodySmall),
-          ]),
-        ]),
-      ),
-    ]);
-  }
-}
-
-/// Texte, code, JSON (indenté), CSV (tableau), contacts vCard.
-class _TextLike extends StatelessWidget {
-  const _TextLike({required this.file, required this.kind});
-  final File file;
-  final FileKind kind;
-
-  static const _maxBytes = 2 * 1024 * 1024;
-
-  Future<(String, bool)> _read() async {
-    final len = await file.length();
-    final raf = await file.open();
+  Future<void> _save() async {
     try {
-      final bytes = await raf.read(len > _maxBytes ? _maxBytes : len);
-      return (utf8.decode(bytes, allowMalformed: true), len > _maxBytes);
-    } finally {
-      await raf.close();
+      final dir = await Storage.receivedDir();
+      final target = uniquePath(dir, _name);
+      await file.copy(target);
+      if (!mounted) return;
+      AppScope.read(context).filesChanged();
+      showInfo(context, 'Enregistré dans « Fichiers ».');
+    } catch (_) {
+      if (mounted) showInfo(context, 'Enregistrement impossible.');
     }
   }
 
-  @override
-  Widget build(BuildContext context) => FutureBuilder<(String, bool)>(
-        future: _read(),
-        builder: (context, snap) {
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final (text, truncated) = snap.data!;
-          final ext = extensionOf(file.path);
-          Widget content;
-          if (kind == FileKind.table) {
-            content = _CsvTable(text: text, separator: ext == 'tsv' ? '\t' : null);
-          } else if (kind == FileKind.contact) {
-            content = _Contacts(text: text);
-          } else {
-            var shown = text;
-            if (ext == 'json' && !truncated) {
-              try {
-                shown = const JsonEncoder.withIndent('  ').convert(jsonDecode(text));
-              } catch (_) {}
-            }
-            final mono = kind == FileKind.code || kind == FileKind.data;
-            content = SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: SelectableText(
-                shown,
-                style: TextStyle(
-                  fontFamily: mono ? 'monospace' : null,
-                  fontSize: mono ? 13 : 15,
-                  height: 1.5,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
+  void _info(String ext) {
+    FileStat? st;
+    try {
+      st = file.statSync();
+    } catch (_) {}
+    final kind = kindOfExtension(ext);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_name, style: Theme.of(c).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              _infoRow(
+                c,
+                'Type',
+                '${kind.label}${ext.isEmpty ? '' : ' (.$ext)'}${ext != _nameExt && ext.isNotEmpty ? ' — reconnu d’après son contenu' : ''}',
               ),
-            );
-          }
-          return Column(children: [
-            if (truncated)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                child: const Text('Aperçu des 2 premiers Mo', textAlign: TextAlign.center),
-              ),
-            Expanded(child: content),
-          ]);
-        },
+              if (st != null) _infoRow(c, 'Taille', '${formatBytes(st.size)} (${st.size} octets)'),
+              if (st != null) _infoRow(c, 'Modifié', relativeDate(st.modified)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow(BuildContext c, String k, String v) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 90, child: Text(k, style: Theme.of(c).textTheme.labelLarge)),
+        Expanded(child: Text(v)),
+      ],
+    ),
+  );
+
+  List<Widget> get _fallback => [
+    OutlinedButton.icon(onPressed: _hex, icon: const Icon(Icons.data_array_rounded), label: const Text('Voir le contenu brut')),
+    OutlinedButton.icon(
+      onPressed: _openWith,
+      icon: const Icon(Icons.open_in_new_rounded),
+      label: const Text('Ouvrir avec une autre application'),
+    ),
+  ];
+
+  Future<void> _install() async {
+    final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
+    if (r.type != ResultType.done && mounted) {
+      showInfo(
+        context,
+        r.type == ResultType.permissionDenied
+            ? 'Autorise Share it à installer des applications dans les réglages Android.'
+            : 'Installation impossible.',
       );
-}
-
-List<List<String>> parseCsv(String text, {String? separator}) {
-  final firstLine = text.split('\n').first;
-  final sep = separator ?? (firstLine.split(';').length > firstLine.split(',').length ? ';' : ',');
-  final rows = <List<String>>[];
-  var row = <String>[];
-  final cell = StringBuffer();
-  var quoted = false;
-  for (var i = 0; i < text.length; i++) {
-    final c = text[i];
-    if (quoted) {
-      if (c == '"') {
-        if (i + 1 < text.length && text[i + 1] == '"') {
-          cell.write('"');
-          i++;
-        } else {
-          quoted = false;
-        }
-      } else {
-        cell.write(c);
-      }
-    } else if (c == '"') {
-      quoted = true;
-    } else if (c == sep) {
-      row.add(cell.toString());
-      cell.clear();
-    } else if (c == '\n') {
-      row.add(cell.toString().replaceAll('\r', ''));
-      cell.clear();
-      rows.add(row);
-      row = <String>[];
-    } else {
-      cell.write(c);
     }
   }
-  if (cell.isNotEmpty || row.isNotEmpty) {
-    row.add(cell.toString());
-    rows.add(row);
-  }
-  return rows;
-}
-
-class _CsvTable extends StatelessWidget {
-  const _CsvTable({required this.text, this.separator});
-  final String text;
-  final String? separator;
 
   @override
-  Widget build(BuildContext context) {
-    final rows = parseCsv(text, separator: separator).take(500).toList();
-    if (rows.isEmpty) return const Center(child: Text('Tableau vide'));
-    final cols = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-    String at(List<String> r, int i) => i < r.length ? r[i] : '';
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(12),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DataTable(
-          headingTextStyle: const TextStyle(fontWeight: FontWeight.w700),
-          columns: [for (var i = 0; i < cols; i++) DataColumn(label: Text(at(rows.first, i)))],
-          rows: [
-            for (final r in rows.skip(1)) DataRow(cells: [for (var i = 0; i < cols; i++) DataCell(Text(at(r, i)))]),
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: _ext,
+    builder: (context, snap) {
+      final ext = snap.data;
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            if (ext != null && _docExts.contains(ext)) const ScaleButtons(),
+            IconButton(
+              tooltip: 'Partager',
+              icon: const Icon(Icons.ios_share_rounded),
+              onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(file.path)])),
+            ),
+            PopupMenuButton<String>(
+              onSelected: (v) => switch (v) {
+                'open' => _openWith(),
+                'hex' => _hex(),
+                'info' => _info(ext ?? _nameExt),
+                'save' => _save(),
+                _ => _delete(),
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'open', child: Text('Ouvrir avec…')),
+                if (!widget.forceHex) const PopupMenuItem(value: 'hex', child: Text('Contenu brut')),
+                const PopupMenuItem(value: 'info', child: Text('Informations')),
+                if (widget.temporary && !widget.forceHex)
+                  const PopupMenuItem(value: 'save', child: Text('Enregistrer dans Fichiers')),
+                if (!widget.temporary) const PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+              ],
+            ),
           ],
         ),
-      ),
-    );
-  }
-}
+        body: SafeArea(child: ext == null ? const Center(child: CircularProgressIndicator()) : _body(ext)),
+      );
+    },
+  );
 
-class _Contacts extends StatelessWidget {
-  const _Contacts({required this.text});
-  final String text;
+  Widget _doc(Doc Function(Uint8List) parse) => ViewerLoader<Doc>(
+    file: file,
+    load: () => parseInBackground(file, parse),
+    builder: (c, d) => DocView(doc: d),
+    fallbackActions: _fallback,
+  );
 
-  @override
-  Widget build(BuildContext context) {
-    final cards = <Map<String, List<String>>>[];
-    Map<String, List<String>>? cur;
-    for (final raw in const LineSplitter().convert(text)) {
-      final line = raw.trim();
-      if (line.toUpperCase() == 'BEGIN:VCARD') {
-        cur = {};
-      } else if (line.toUpperCase() == 'END:VCARD') {
-        if (cur != null) cards.add(cur);
-        cur = null;
-      } else if (cur != null && line.contains(':')) {
-        final i = line.indexOf(':');
-        final key = line.substring(0, i).split(';').first.toUpperCase();
-        if (const {'FN', 'TEL', 'EMAIL', 'ORG', 'ADR'}.contains(key)) {
-          cur.putIfAbsent(key, () => []).add(line.substring(i + 1).replaceAll(';', ' ').trim());
-        }
-      }
+  Widget _sheets(List<Sheet> Function(Uint8List) parse) => ViewerLoader<List<Sheet>>(
+    file: file,
+    load: () => parseInBackground(file, parse),
+    builder: (c, s) => SheetView(sheets: s),
+    fallbackActions: _fallback,
+  );
+
+  Widget _book(Book Function(Uint8List) parse) => ViewerLoader<Book>(
+    file: file,
+    load: () => parseInBackground(file, parse),
+    builder: (c, b) => BookView(book: b, memoryKey: '$_name:${file.lengthSync()}'),
+    fallbackActions: _fallback,
+  );
+
+  Widget _body(String ext) {
+    if (widget.forceHex) return HexView(file: file);
+    if (_rasterImages.contains(ext)) {
+      return InteractiveViewer(
+        maxScale: 10,
+        child: Center(
+          child: Image.file(
+            file,
+            errorBuilder: (_, _, _) => FileCard(file: file, note: 'Cette image ne peut pas être décodée.', actions: _fallback),
+          ),
+        ),
+      );
     }
-    if (cards.isEmpty) return const Center(child: Text('Aucun contact lisible'));
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        for (final c in cards)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: ListTile(
-                leading: const Icon(Icons.person_rounded),
-                title: Text(c['FN']?.first ?? 'Sans nom'),
-                subtitle: Text([...?c['TEL'], ...?c['EMAIL'], ...?c['ORG']].join('\n')),
-              ),
+    if (ext == 'svg' || ext == 'svgz') {
+      return ViewerLoader<Uint8List>(
+        file: file,
+        load: () => parseInBackground(file, (b) => ext == 'svgz' ? GZipDecoder().decodeBytes(b) : b),
+        builder: (c, b) => InteractiveViewer(
+          maxScale: 10,
+          child: Center(
+            child: SvgPicture.memory(
+              b,
+              errorBuilder: (_, _, _) => FileCard(file: file, note: 'Cette image SVG est invalide.', actions: _fallback),
             ),
           ),
-      ],
+        ),
+        fallbackActions: _fallback,
+      );
+    }
+    final kind = kindOfExtension(ext);
+    if (kind == FileKind.video || kind == FileKind.audio) {
+      return MediaView(file: file, audio: kind == FileKind.audio, fallbackActions: _fallback);
+    }
+    switch (ext) {
+      case 'pdf':
+        return PdfView(file: file, fallbackActions: _fallback);
+      case 'docx' || 'docm' || 'dotx':
+        return _doc(parseDocx);
+      case 'odt' || 'ott':
+        return _doc(parseOdt);
+      case 'pptx' || 'pptm' || 'ppsx':
+        return _doc(parsePptx);
+      case 'odp':
+        return _doc(parseOdp);
+      case 'xlsx' || 'xlsm':
+        return _sheets(parseXlsx);
+      case 'ods':
+        return _sheets(parseOds);
+      case 'xls':
+        return ViewerLoader<Doc>(
+          file: file,
+          load: () => parseInBackground(file, parseLegacyOffice),
+          builder: (c, d) => DocView(doc: d),
+          fallbackActions: _fallback,
+        );
+      case 'doc' || 'dot' || 'wps' || 'ppt' || 'pps' || 'msg':
+        return _doc(parseLegacyOffice);
+      case 'pages' || 'numbers' || 'key':
+        return _doc(parseIWork);
+      case 'epub':
+        return _book(parseEpub);
+      case 'fb2':
+        return _book(parseFb2);
+      case 'mobi' || 'azw' || 'azw3' || 'prc':
+        return _book(parseMobi);
+      case 'apk':
+        return ApkView(file: file, onInstall: _install, fallbackActions: _fallback);
+      case 'ttf' || 'otf' || 'ttc':
+        return FontView(file: file, fallbackActions: _fallback);
+      case 'woff' || 'woff2':
+        return FileCard(file: file, note: 'Les polices web (WOFF) ne peuvent pas être prévisualisées.', actions: _fallback);
+      case '7z' || 'rar':
+        return FileCard(file: file, note: 'Les archives .$ext ne s’ouvrent pas encore ici.', actions: _fallback);
+      case 'exe' || 'msi' || 'dmg' || 'deb' || 'rpm' || 'appimage':
+        return FileCard(
+          file: file,
+          note: 'Application pour ordinateur : elle ne s’installe pas sur Android.',
+          actions: _fallback,
+        );
+      case 'mbox':
+        return TextView(file: file, ext: 'txt', openAttachment: _openChild);
+    }
+    if (isBrowsableArchive('x.$ext')) {
+      final android = const {'xapk', 'apks', 'apkm', 'aab'}.contains(ext);
+      return ArchiveView(
+        file: file,
+        openEntry: _openChild,
+        fallbackActions: _fallback,
+        header: android
+            ? const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text('Application Android en plusieurs morceaux : ouvre l’APK principal pour l’installer.'),
+              )
+            : null,
+      );
+    }
+    if (const {
+      FileKind.text,
+      FileKind.subtitle,
+      FileKind.code,
+      FileKind.data,
+      FileKind.table,
+      FileKind.contact,
+      FileKind.calendar,
+      FileKind.email,
+    }.contains(kind)) {
+      return TextView(file: file, ext: ext, openAttachment: _openChild);
+    }
+    // Inconnu : texte s'il en a l'air, sinon contenu brut.
+    return FutureBuilder<bool>(
+      future: () async {
+        final raf = await file.open();
+        try {
+          return looksLikeText(await raf.read(4096));
+        } finally {
+          await raf.close();
+        }
+      }(),
+      builder: (c, s) {
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        return s.data!
+            ? TextView(file: file, ext: 'txt', openAttachment: _openChild)
+            : HexView(file: file, note: 'Type de fichier inconnu : affichage du contenu brut.');
+      },
     );
   }
-}
-
-class _ArchiveList extends StatelessWidget {
-  const _ArchiveList({required this.file, required this.onOpen});
-  final File file;
-  final VoidCallback onOpen;
-
-  Future<List<ArchiveFile>> _load() async {
-    final ext = extensionOf(file.path);
-    final input = InputFileStream(file.path);
-    try {
-      Archive a;
-      if (ext == 'zip' || ext == 'jar') {
-        a = ZipDecoder().decodeStream(input);
-      } else if (ext == 'tar') {
-        a = TarDecoder().decodeStream(input);
-      } else {
-        final tar = GZipDecoder().decodeBytes(await file.readAsBytes());
-        a = TarDecoder().decodeBytes(tar);
-      }
-      return a.files.where((f) => f.isFile).toList();
-    } finally {
-      await input.close();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<ArchiveFile>>(
-        future: _load(),
-        builder: (context, snap) {
-          if (snap.hasError) {
-            return _Fallback(file: file, kind: FileKind.archive, onOpen: onOpen, note: 'Archive illisible ou protégée.');
-          }
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final files = snap.data!;
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-            itemCount: files.length + 1,
-            itemBuilder: (c, i) {
-              if (i == 0) {
-                return SectionTitle('${files.length} fichier${files.length > 1 ? 's' : ''} dans l’archive');
-              }
-              final f = files[i - 1];
-              return FileRow(title: f.name.split('/').last, subtitle: '${f.name} · ${formatBytes(f.size)}', kind: kindOf(f.name));
-            },
-          );
-        },
-      );
 }

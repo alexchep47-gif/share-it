@@ -30,8 +30,9 @@ class TransferScreen extends StatefulWidget {
   final PeerSession session;
   final bool joinedHotspot;
 
-  static Route<void> route(PeerSession s, {bool joinedHotspot = false}) =>
-      MaterialPageRoute(builder: (_) => TransferScreen(session: s, joinedHotspot: joinedHotspot));
+  static Route<void> route(PeerSession s, {bool joinedHotspot = false}) => MaterialPageRoute(
+    builder: (_) => TransferScreen(session: s, joinedHotspot: joinedHotspot),
+  );
 
   @override
   State<TransferScreen> createState() => _TransferScreenState();
@@ -75,10 +76,14 @@ class _TransferScreenState extends State<TransferScreen> {
         it.error = null;
       });
       try {
-        it.path = await widget.session.download(it.file, dir, onProgress: (r, _) {
-          it.received = r;
-          if (mounted) setState(() {});
-        });
+        it.path = await widget.session.download(
+          it.file,
+          dir,
+          onProgress: (r, _) {
+            it.received = r;
+            if (mounted) setState(() {});
+          },
+        );
         it.state = _St.done;
       } on TransferException catch (e) {
         it.state = _St.failed;
@@ -142,32 +147,37 @@ class _TransferScreenState extends State<TransferScreen> {
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Expanded(
-                        child: Text(
-                          _allDone ? 'Tout est reçu' : (failed > 0 && !_running ? 'Transfert interrompu' : 'Réception…'),
-                          style: t.textTheme.headlineSmall,
-                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _allDone ? 'Tout est reçu' : (failed > 0 && !_running ? 'Transfert interrompu' : 'Réception…'),
+                              style: t.textTheme.headlineSmall,
+                            ),
+                          ),
+                          Text('${(ratio * 100).round()} %', style: t.textTheme.titleLarge),
+                        ],
                       ),
-                      Text('${(ratio * 100).round()} %', style: t.textTheme.titleLarge),
-                    ]),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(5),
-                      child: LinearProgressIndicator(value: ratio, minHeight: 8),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      [
-                        '${formatBytes(_received)} / ${formatBytes(_total)}',
-                        if (speed > 0) formatSpeed(speed),
-                        if (_running && eta != null) 'reste ${formatDuration(eta)}',
-                        if (_allDone) 'en ${formatDuration(_watch.elapsed)}',
-                      ].join(' · '),
-                      style: t.textTheme.bodySmall,
-                    ),
-                  ]),
+                      const SizedBox(height: 14),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(value: ratio, minHeight: 8),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        [
+                          '${formatBytes(_received)} / ${formatBytes(_total)}',
+                          if (speed > 0) formatSpeed(speed),
+                          if (_running && eta != null) 'reste ${formatDuration(eta)}',
+                          if (_allDone) 'en ${formatDuration(_watch.elapsed)}',
+                        ].join(' · '),
+                        style: t.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (newer) ...[
@@ -216,8 +226,8 @@ class _TransferScreenState extends State<TransferScreen> {
           child: failed > 0 && !_running
               ? FilledButton.icon(onPressed: _run, icon: const Icon(Icons.refresh_rounded), label: const Text('Reprendre'))
               : _allDone
-                  ? FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Terminé'))
-                  : OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuler')),
+              ? FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Terminé'))
+              : OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Annuler')),
         ),
       ),
     );
