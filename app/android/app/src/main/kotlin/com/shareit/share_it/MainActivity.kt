@@ -30,6 +30,8 @@ import android.os.Looper
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
@@ -45,17 +47,24 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
-    private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
-    // Groupe Wi-Fi Direct en 5 GHz : le mode le plus rapide entre deux téléphones.
-    private var p2p: WifiP2pManager? = null
-    private var p2pChannel: WifiP2pManager.Channel? = null
-    private var p2pActive = false
-    private var wifiLock: WifiManager.WifiLock? = null
     private var channel: MethodChannel? = null
     // Fichier ouvert depuis une autre application (« Ouvrir avec Share it »).
     private var pendingOpen: Intent? = null
-    private var joinCallback: ConnectivityManager.NetworkCallback? = null
-    private var multicastLock: WifiManager.MulticastLock? = null
+    private var engineWasRunning = false
+
+    // Réseau et verrous partagés par toutes les instances de l'écran : un transfert
+    // continue même si Android ferme l'écran (application quittée, balayée…).
+    companion object {
+        private const val ENGINE = "shareit"
+        private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
+        // Groupe Wi-Fi Direct en 5 GHz : le mode le plus rapide entre deux téléphones.
+        private var p2p: WifiP2pManager? = null
+        private var p2pChannel: WifiP2pManager.Channel? = null
+        private var p2pActive = false
+        private var wifiLock: WifiManager.WifiLock? = null
+        private var joinCallback: ConnectivityManager.NetworkCallback? = null
+        private var multicastLock: WifiManager.MulticastLock? = null
+    }
     // PdfRenderer n'est pas utilisable depuis plusieurs fils : un exécuteur dédié.
     private val pdfIo = Executors.newSingleThreadExecutor()
     private val pdfs = HashMap<Int, Pair<ParcelFileDescriptor, PdfRenderer>>()
@@ -65,6 +74,23 @@ class MainActivity : FlutterActivity() {
         get() = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     private val connectivity: ConnectivityManager
         get() = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+    /**
+     * Le moteur Flutter (et donc le transfert en Dart) survit à la fermeture de
+     * l'écran : il est gardé en cache tant que le processus vit.
+     */
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        FlutterEngineCache.getInstance().get(ENGINE)?.let {
+            engineWasRunning = true
+            return it
+        }
+        val engine = FlutterEngine(context.applicationContext)
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+        FlutterEngineCache.getInstance().put(ENGINE, engine)
+        return engine
+    }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -76,6 +102,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) pendingOpen = viewIntent(intent)
+        // L'app tournait déjà en arrière-plan : on lui signale le fichier à ouvrir.
+        if (engineWasRunning && pendingOpen != null) channel?.invokeMethod("opened", null)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -177,13 +205,32 @@ class MainActivity : FlutterActivity() {
                 "ownApk" -> result.success(applicationInfo.sourceDir)
                 "multicast" -> { setMulticast(call.argument<Boolean>("on") == true); result.success(true) }
                 "keepScreenOn" -> {
-                    if (call.argument<Boolean>("on") == true) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        holdWifi(true)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        holdWifi(false)
-                    }
+                    val on = call.argument<Boolean>("on") == true
+                    holdWifi(on)
+                    try {
+                        if (on) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    } catch (_: Exception) {}
+                    result.success(true)
+                }
+                "bgProgress" -> {
+                    Notifs.update(
+                        applicationContext,
+                        call.argument<String>("title") ?: "Share it",
+                        call.argument<String>("text") ?: "",
+                        call.argument<Int>("progress") ?: -1
+                    )
+                    result.success(true)
+                }
+                "bgAlert" -> {
+                    Notifs.alert(applicationContext, call.argument<String>("title") ?: "Share it", call.argument<String>("text"))
+                    result.success(true)
+                }
+                "bgDone" -> {
+                    Notifs.done(applicationContext, call.argument<String>("title"), call.argument<String>("text"))
                     result.success(true)
                 }
                 "sdk" -> result.success(Build.VERSION.SDK_INT)
@@ -596,10 +643,13 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        stopHotspot()
-        holdWifi(false)
-        leaveWifi()
-        try { multicastLock?.release() } catch (_: Exception) {}
+        // Transfert en cours : le réseau reste ouvert, l'app continue en arrière-plan.
+        if (!TransferService.running) {
+            stopHotspot()
+            holdWifi(false)
+            leaveWifi()
+            try { multicastLock?.release() } catch (_: Exception) {}
+        }
         pdfIo.execute {
             for (p in pdfs.values) {
                 try { p.second.close() } catch (_: Exception) {}

@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/background.dart';
 import '../core/history.dart';
 import '../core/native.dart';
 import '../core/peer_client.dart';
+import '../core/permissions.dart';
 import '../core/protocol.dart';
 import '../core/storage.dart';
 import '../core/updater.dart';
@@ -77,6 +79,7 @@ class _TransferScreenState extends State<TransferScreen> {
   @override
   void dispose() {
     _record();
+    BackgroundTransfer.finish(this);
     widget.session.cancel();
     if (widget.joinedHotspot) Native.leaveWifi();
     Native.keepScreenOn(false);
@@ -86,7 +89,9 @@ class _TransferScreenState extends State<TransferScreen> {
   Future<void> _run() async {
     if (_running) return;
     _running = true;
+    await Perms.notifications();
     await Native.keepScreenOn(true);
+    _notify(force: true);
     final dir = await Storage.receivedDir();
     _watch.start();
     // Plusieurs fichiers à la fois : les petits fichiers (photos, musique)
@@ -94,8 +99,11 @@ class _TransferScreenState extends State<TransferScreen> {
     _queue
       ..clear()
       ..addAll(_items.where((i) => i.state != _St.done));
-    Future<void> worker() async {
+    Future<void> worker(int index) async {
       while (_queue.isNotEmpty && mounted && !_cancelled) {
+        // Beaucoup de téléphones servis en même temps : l'expéditeur demande moins de fichiers à la fois.
+        await widget.session.refreshPlan();
+        if (index >= widget.session.parallelFiles || _queue.isEmpty || _cancelled) return;
         final it = _queue.removeAt(0);
         setState(() {
           it.state = _St.running;
@@ -108,9 +116,11 @@ class _TransferScreenState extends State<TransferScreen> {
             onProgress: (r, _) {
               it.received = r;
               if (mounted) setState(() {});
+              _notify();
             },
           );
           it.state = _St.done;
+          _notify(force: true);
         } on TransferException catch (e) {
           if (e.message == kCancelledBySender) _stopAll(byOther: true);
           if (_cancelled) {
@@ -127,7 +137,7 @@ class _TransferScreenState extends State<TransferScreen> {
       }
     }
 
-    await Future.wait([for (var i = 0; i < kParallelFiles; i++) worker()]);
+    await Future.wait([for (var i = 0; i < kParallelFiles; i++) worker(i)]);
     _watch.stop();
     if (_cancelled) {
       // Annulé : on ne garde pas les morceaux de fichiers à moitié reçus.
@@ -140,11 +150,66 @@ class _TransferScreenState extends State<TransferScreen> {
     }
     if (!mounted) return;
     _running = false;
+    _finishNotice();
     await Native.keepScreenOn(false);
     if (!mounted) return;
     AppScope.read(context).filesChanged();
     if (_allDone) await widget.session.markDone();
     if (mounted) setState(() {});
+  }
+
+  /// Notification de progression : fichier en cours, fichiers reçus sur le total.
+  void _notify({bool force = false}) {
+    if (!_running || _cancelled) return;
+    final o = widget.session.offer;
+    final n = _items.length;
+    final done = _items.where((i) => i.state == _St.done).length;
+    final current = _items.where((i) => i.state == _St.running).map((i) => displayName(i.file.name, isApp: i.file.isApp));
+    final ratio = _total == 0 ? 0.0 : (_received / _total).clamp(0.0, 1.0);
+    final secs = _watch.elapsedMilliseconds / 1000;
+    final speed = secs > 1 ? _received / secs : 0.0;
+    BackgroundTransfer.update(
+      this,
+      TransferNotice(
+        title: 'Réception de ${o.deviceName} · ${(ratio * 100).round()} %',
+        text: [
+          '$done/$n fichier${n > 1 ? 's' : ''} reçu${done > 1 ? 's' : ''}${current.isEmpty ? '' : ' · ${current.first}'}',
+          if (current.isNotEmpty) 'En cours : ${current.join(', ')}',
+          ['${formatBytes(_received)} sur ${formatBytes(_total)}', if (speed > 0) formatSpeed(speed)].join(' · '),
+        ].join('\n'),
+        progress: ratio,
+      ),
+      force: force,
+    );
+  }
+
+  /// Fin de la réception : la notification annonce le résultat.
+  void _finishNotice() {
+    final o = widget.session.offer;
+    final n = _items.length;
+    final done = _items.where((i) => i.state == _St.done).length;
+    if (_allDone) {
+      BackgroundTransfer.finish(
+        this,
+        title: 'Réception terminée',
+        text:
+            '${plural(n, 'fichier')} reçu${n > 1 ? 's' : ''} de ${o.deviceName} (${formatBytes(_total)}) en ${formatDuration(_watch.elapsed)}.',
+      );
+    } else if (_cancelledByOther) {
+      BackgroundTransfer.finish(
+        this,
+        title: 'Réception annulée',
+        text: '${o.deviceName} a annulé l’envoi. $done/$n fichiers reçus.',
+      );
+    } else if (_cancelledByMe) {
+      BackgroundTransfer.finish(this);
+    } else {
+      BackgroundTransfer.finish(
+        this,
+        title: 'Transfert interrompu',
+        text: '$done/$n fichiers reçus de ${o.deviceName}. Ouvre Share it pour reprendre.',
+      );
+    }
   }
 
   /// Arrête tous les téléchargements en cours.

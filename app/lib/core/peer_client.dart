@@ -81,7 +81,9 @@ class TransferException implements Exception {
 
 /// Connexion du destinataire vers l'expéditeur, sur le réseau local.
 class PeerSession {
-  PeerSession._(this.host, this.port, this.token, this.offer);
+  PeerSession._(this.host, this.port, this.token, this.offer)
+    : connections = offer.connections,
+      parallelFiles = offer.parallelFiles;
 
   final String host;
   final int port;
@@ -91,6 +93,22 @@ class PeerSession {
     ..connectionTimeout = const Duration(seconds: 6)
     ..idleTimeout = const Duration(seconds: 30);
   bool _cancelled = false;
+
+  /// Réglages conseillés par l'expéditeur, mis à jour quand d'autres téléphones arrivent.
+  int connections;
+  int parallelFiles;
+  DateTime _lastPlan = DateTime.now();
+
+  /// Redemande à l'expéditeur combien de connexions utiliser (au plus toutes les 3 s).
+  Future<void> refreshPlan() async {
+    if (_cancelled || DateTime.now().difference(_lastPlan).inSeconds < 3) return;
+    _lastPlan = DateTime.now();
+    try {
+      final o = OfferInfo.fromJson(await _getJson(_client, _uri('/info'), token: token));
+      connections = o.connections;
+      parallelFiles = o.parallelFiles;
+    } catch (_) {}
+  }
 
   /// Nom de ce téléphone, donné à l'expéditeur pour son historique.
   static String clientName = '';
@@ -206,8 +224,9 @@ class PeerSession {
     Directory dir, {
     void Function(int received, int total)? onProgress,
     bool appUpdate = false,
-    int connections = kParallelConnections,
+    int? connections,
   }) async {
+    final conns = connections ?? this.connections;
     if (!dir.existsSync()) dir.createSync(recursive: true);
     final name = sanitizeFileName(f.name);
     final part = File('${dir.path}${Platform.pathSeparator}.$name.${f.id}.part');
@@ -219,7 +238,7 @@ class PeerSession {
     if (segments == null) {
       var have = part.existsSync() ? part.lengthSync() : 0;
       if (have > f.size) have = 0;
-      segments = _Segment.split(have, f.size, f.size >= kSplitThreshold ? connections : 1);
+      segments = _Segment.split(have, f.size, f.size >= kSplitThreshold ? conns : 1);
       if (have == 0 && part.existsSync()) part.deleteSync();
     }
     final raf = await part.open(mode: FileMode.append);

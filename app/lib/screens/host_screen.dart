@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../core/background.dart';
 import '../core/file_types.dart';
 import '../core/history.dart';
 import '../core/host.dart';
@@ -97,6 +98,68 @@ class _HostScreenState extends State<HostScreen> {
     }
   }
 
+  /// Téléphones dont la fin d'envoi a déjà été annoncée.
+  final _announced = <PeerProgress>{};
+  bool _allAnnounced = false;
+
+  /// Notification : à qui on envoie, quel fichier, combien de fichiers sont partis.
+  void _notice(TransferHost h, {bool force = false}) {
+    final list = h.peers.values.toList();
+    String name(PeerProgress p) => _peerName(p, list.indexOf(p) + 1);
+    final n = h.files.length;
+
+    // Un téléphone a tout reçu : notification dédiée.
+    final newlyDone = list.where((p) => p.finished && !_announced.contains(p)).toList();
+    _announced.addAll(newlyDone);
+    final active = list.where((p) => p.active).toList();
+    if (active.isNotEmpty) {
+      _allAnnounced = false;
+      for (final p in newlyDone) {
+        BackgroundTransfer.alert('Envoi terminé', '${name(p)} a reçu ${plural(n, 'fichier')} (${formatBytes(h.totalSize)}).');
+      }
+      final ratio =
+          active.fold(0.0, (a, p) => a + (h.totalSize == 0 ? 1.0 : (p.sent / h.totalSize).clamp(0.0, 1.0))) / active.length;
+      String line(PeerProgress p) =>
+          '${name(p)} : ${p.filesDone(h.files)}/$n fichiers${p.current == null ? '' : ' · ${displayName(p.current!)}'}';
+      BackgroundTransfer.update(
+        this,
+        TransferNotice(
+          title: active.length == 1
+              ? 'Envoi à ${name(active.first)} · ${(ratio * 100).round()} %'
+              : 'Envoi à ${active.length} téléphones · ${(ratio * 100).round()} %',
+          text: active.length == 1
+              ? [
+                  '${active.first.filesDone(h.files)}/$n fichier${n > 1 ? 's' : ''} envoyé${n > 1 ? 's' : ''}'
+                      '${active.first.current == null ? '' : ' · ${displayName(active.first.current!)}'}',
+                  if (active.first.current != null) 'En cours : ${displayName(active.first.current!)}',
+                  '${formatBytes(active.first.sent)} sur ${formatBytes(h.totalSize)}',
+                ].join('\n')
+              : active.map(line).join('\n'),
+          progress: ratio,
+        ),
+        force: force || newlyDone.isNotEmpty,
+      );
+    } else if (list.any((p) => p.finished)) {
+      // Plus personne en cours : on annonce la fin et on libère le téléphone.
+      if (_allAnnounced) return;
+      _allAnnounced = true;
+      final done = list.where((p) => p.finished).map(name).toList();
+      BackgroundTransfer.finish(
+        this,
+        title: 'Envoi terminé',
+        text: done.length == 1
+            ? '${done.first} a reçu ${plural(n, 'fichier')} (${formatBytes(h.totalSize)}).'
+            : '${done.length} téléphones ont tout reçu : ${done.join(', ')}.',
+      );
+    } else if (!_allAnnounced) {
+      BackgroundTransfer.update(
+        this,
+        TransferNotice(title: 'Prêt à envoyer', text: 'En attente d’un téléphone · ${plural(n, 'fichier')}'),
+        force: force,
+      );
+    }
+  }
+
   Future<void> _cancelPeer(PeerProgress p, String name) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -131,6 +194,7 @@ class _HostScreenState extends State<HostScreen> {
   void dispose() {
     _sub?.cancel();
     if (_host != null) _recordPeers(_host!, closing: true);
+    BackgroundTransfer.finish(this);
     _host?.stop();
     if (_hotspot != null) Native.stopHotspot();
     Native.keepScreenOn(false);
@@ -195,11 +259,14 @@ class _HostScreenState extends State<HostScreen> {
     }
     _host = host;
     _ips = await TransferHost.localAddresses();
+    await Perms.notifications();
     await Native.keepScreenOn(true);
     _sub = host.changes.listen((_) {
       _recordPeers(host);
+      _notice(host);
       if (mounted) setState(() {});
     });
+    _notice(host, force: true);
     if (!mounted) return;
     setState(() {
       _mode = _ips.isEmpty && _hotspot == null ? _Mode.failed : (_hotspot != null ? _Mode.hotspot : _Mode.localNetwork);
@@ -341,8 +408,24 @@ class _HostScreenState extends State<HostScreen> {
                       children: [
                         const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
                         const SizedBox(width: 12),
-                        Text('En attente d’un appareil…', style: t.textTheme.bodySmall?.copyWith(fontSize: 14)),
+                        Expanded(
+                          child: Text(
+                            'En attente d’un appareil… Jusqu’à $kMaxPeers personnes peuvent scanner le même code.',
+                            style: t.textTheme.bodySmall?.copyWith(fontSize: 14),
+                          ),
+                        ),
                       ],
+                    ),
+                  ),
+                if (h.peers.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      h.activePeers >= kMaxPeers
+                          ? '$kMaxPeers téléphones reçoivent : c’est le maximum.'
+                          : '${h.activePeers}/$kMaxPeers téléphones en train de recevoir · d’autres peuvent encore scanner le code.',
+                      key: const Key('peer-count'),
+                      style: t.textTheme.bodySmall?.copyWith(fontSize: 14),
                     ),
                   ),
                 for (final (i, p) in h.peers.values.indexed)

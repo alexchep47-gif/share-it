@@ -35,6 +35,8 @@ class OfferInfo {
     required this.appBuild,
     required this.canShareApp,
     this.appSize = 0,
+    this.connections = 4,
+    this.parallelFiles = 3,
   });
 
   final String deviceName;
@@ -46,6 +48,11 @@ class OfferInfo {
   final bool canShareApp;
   final int appSize;
 
+  /// Conseillé par l'expéditeur selon le nombre de téléphones servis en même temps :
+  /// connexions par gros fichier, et fichiers reçus à la fois.
+  final int connections;
+  final int parallelFiles;
+
   int get totalSize => files.fold(0, (a, f) => a + f.size);
 
   Map<String, Object?> toJson() => {
@@ -56,6 +63,8 @@ class OfferInfo {
     'appBuild': appBuild,
     'canShareApp': canShareApp,
     'appSize': appSize,
+    'conn': connections,
+    'par': parallelFiles,
   };
 
   factory OfferInfo.fromJson(Map<String, dynamic> j) => OfferInfo(
@@ -65,6 +74,8 @@ class OfferInfo {
     appBuild: (j['appBuild'] as int?) ?? 0,
     canShareApp: j['canShareApp'] == true,
     appSize: (j['appSize'] as int?) ?? 0,
+    connections: ((j['conn'] as int?) ?? 4).clamp(1, 8),
+    parallelFiles: ((j['par'] as int?) ?? 3).clamp(1, 6),
   );
 }
 
@@ -191,3 +202,8 @@ bool isNewer(String version, int build, String thanVersion, int thanBuild) {
 
 /// Message reçu par l'autre téléphone quand l'expéditeur annule.
 const kCancelledBySender = 'L’envoi a été annulé par l’expéditeur.';
+
+/// Nombre maximal de téléphones qui reçoivent en même temps.
+const kMaxPeers = 10;
+
+const kTooManyPeers = 'Déjà $kMaxPeers téléphones reçoivent ces fichiers. Réessaie quand l’un d’eux a fini.';

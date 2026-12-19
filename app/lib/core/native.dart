@@ -107,6 +107,20 @@ class Native {
 
   static Future<void> keepScreenOn(bool on) => _call<bool>('keepScreenOn', {'on': on});
 
+  /// Notification de transfert en cours (le transfert continue hors de l'app).
+  /// [progress] entre 0 et 1, ou null pour une barre sans fin.
+  static Future<void> backgroundProgress(String title, String text, double? progress) => _call<bool>('bgProgress', {
+    'title': title,
+    'text': text,
+    'progress': progress == null ? -1 : (progress.clamp(0.0, 1.0) * 1000).round(),
+  });
+
+  /// Fin du transfert : arrête le travail en arrière-plan et, si [title] est donné, prévient l'utilisateur.
+  static Future<void> backgroundDone([String? title, String? text]) => _call<bool>('bgDone', {'title': title, 'text': text});
+
+  /// Notification « terminé » pendant que d'autres transferts continuent.
+  static Future<void> backgroundAlert(String title, String text) => _call<bool>('bgAlert', {'title': title, 'text': text});
+
   static Future<int> sdk() async => await _call<int>('sdk') ?? 0;
 
   static Future<List<InstalledApp>> installedApps() async {

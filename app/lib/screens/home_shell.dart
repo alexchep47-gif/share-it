@@ -141,8 +141,13 @@ class HomeTab extends StatelessWidget {
           ),
           const _Step(
             n: 3,
-            title: 'L’autre le scanne',
-            text: 'Il se connecte tout seul et reçoit à pleine vitesse. Aucun compte.',
+            title: 'Les autres le scannent',
+            text: 'Jusqu’à 10 personnes reçoivent en même temps, rapidement. Aucun compte.',
+          ),
+          const _Step(
+            n: 4,
+            title: 'Tu peux quitter l’app',
+            text: 'Le transfert continue. Baisse la barre de notifications pour suivre l’avancement.',
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(

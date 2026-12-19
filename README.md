@@ -28,6 +28,13 @@ Aucun serveur distant : l'expéditeur fait tourner un mini-serveur local, le des
 - **Gros blocs de 1 Mo** en lecture et en écriture, écran rafraîchi ~10 fois par seconde au lieu de chaque paquet.
 - **Wi-Fi maintenu en pleine puissance** pendant le transfert (pas d'économie d'énergie qui bride le débit).
 
+### En arrière-plan, et jusqu'à 10 personnes
+
+- **Le transfert continue quand on quitte l'app** (bouton Accueil, autre application, écran éteint, et même app fermée depuis les applications récentes) : service Android au premier plan, Wi-Fi et processeur maintenus éveillés, moteur Flutter gardé en vie.
+- **Barre de notifications** : fichier en cours, nombre de fichiers transférés sur le total (ex. « 3/10 fichiers reçus »), pourcentage, taille et vitesse. Côté envoi, une ligne par téléphone.
+- **Notification de fin** : « Réception terminée », « Envoi terminé » (pour chaque téléphone, puis un récapitulatif), ou « Transfert interrompu / annulé ».
+- **Jusqu'à 10 téléphones en même temps** sur le même code. Les connexions sont réparties selon le nombre de personnes (4 par gros fichier pour 1–2 personnes, moins au-delà) pour que le Wi-Fi soit partagé équitablement au lieu de s'étouffer. Le 11ᵉ reçoit un message clair et peut réessayer dès qu'une place se libère.
+
 ### Historique et annulation
 
 - Onglet **Historique** : tous les envois et réceptions (avec qui, quand, quels fichiers, taille, durée, statut), filtrables *Tout / Envoyés / Reçus*. Touche une ligne pour voir le détail et rouvrir les fichiers encore présents. L'historique reste sur le téléphone ; l'effacer ne supprime aucun fichier.
@@ -86,6 +93,8 @@ Android refuse toute mise à jour qui n'est pas signée avec la même clé : une
 - Limite connue : sur le réseau local, le transport est en HTTP (pas de certificat possible sans autorité) ; la confidentialité repose sur le chiffrement Wi-Fi du point d'accès et le jeton de session.
 
 ## Autorisations Android (demandées au moment utile)
+
+> Notifications (Android 13+) : demandées au début d'un transfert, pour suivre l'avancement hors de l'app. Un refus ne bloque rien.
 
 | Autorisation | Pourquoi |
 | :-- | :-- |

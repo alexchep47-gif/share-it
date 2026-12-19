@@ -35,6 +35,15 @@ class PeerProgress {
 
   bool get stopped => finished || cancelled || cancelledByPeer;
 
+  /// Dernier fichier demandé : celui qui est en cours d'envoi.
+  String? current;
+
+  /// Encore en train de recevoir (ou connecté depuis peu).
+  bool get active => !stopped && DateTime.now().difference(lastSeen).inSeconds < 30;
+
+  /// Fichiers entièrement envoyés à ce téléphone.
+  int filesDone(List<HostFile> files) => finished ? files.length : files.where((f) => (sentByFile[f.id] ?? 0) >= f.size).length;
+
   int get sent => sentByFile.values.fold(0, (a, b) => a + b);
 }
 
@@ -94,7 +103,21 @@ class TransferHost {
   int get totalSize => files.fold(0, (a, f) => a + f.size);
   Stream<void> get changes => _changes.stream;
 
+  /// Téléphones en train de recevoir.
+  int get activePeers => peers.values.where((p) => p.active).length;
+
+  /// Avec beaucoup de téléphones, chacun ouvre moins de connexions : le Wi-Fi est
+  /// partagé équitablement et ne s'étouffe pas sous des dizaines de connexions.
+  (int, int) get _plan {
+    final n = activePeers;
+    if (n <= 2) return (4, 3);
+    if (n <= 4) return (2, 2);
+    return (1, 2);
+  }
+
   OfferInfo get offer => OfferInfo(
+    connections: _plan.$1,
+    parallelFiles: _plan.$2,
     deviceName: deviceName,
     files: files.map((f) => OfferedFile(id: f.id, name: f.name, size: f.size, isApp: f.isApp)).toList(),
     appVersion: appVersion,
@@ -252,9 +275,15 @@ class TransferHost {
 
     if (!_authorized(req)) return _json(req, 401, {'error': 'Accès refusé'});
 
+    // Au plus [kMaxPeers] téléphones à la fois : au-delà, le débit de chacun s'effondre.
+    final ip = req.connectionInfo?.remoteAddress.address ?? '?';
+    final known = peers[ip];
+    if ((known == null || !known.active) && activePeers >= kMaxPeers) {
+      return _json(req, 503, {'error': kTooManyPeers});
+    }
+
     if (req.method == 'GET' && path == '/info') {
       // Un téléphone qui revient après avoir tout reçu ou annulé : nouveau transfert.
-      final ip = req.connectionInfo?.remoteAddress.address ?? '?';
       final old = peers[ip];
       if (old != null && (old.finished || old.cancelledByPeer)) peers[ip] = PeerProgress(ip);
       _peer(req);
@@ -326,6 +355,7 @@ class TransferHost {
 
     final peer = _peer(req);
     peer.sentByFile.putIfAbsent(f.id, () => 0);
+    peer.current = f.name;
     // Lecture par gros blocs (1 Mo) : beaucoup moins d'allers-retours qu'avec
     // les blocs de 64 Ko par défaut, et la mémoire reste plate même pour des Go.
     try {
@@ -334,6 +364,7 @@ class TransferHost {
           if (peer.cancelled) throw const HttpException('annulé');
           // Plusieurs morceaux d'un même fichier partent en parallèle : on additionne.
           peer.sentByFile[f.id] = min(size, peer.sentByFile[f.id]! + chunk.length);
+          peer.lastSeen = DateTime.now();
           _notify(force: false);
           return chunk;
         }),

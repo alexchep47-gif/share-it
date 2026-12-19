@@ -21,5 +21,14 @@ class Perms {
     return s.isGranted;
   }
 
+  /// Notifications (Android 13+) : voir l'avancement quand on quitte l'app.
+  /// Un refus ne bloque rien : le transfert continue, sans notification visible.
+  static Future<void> notifications() async {
+    if (!Platform.isAndroid) return;
+    try {
+      if (await Native.sdk() >= 33) await Permission.notification.request();
+    } catch (_) {}
+  }
+
   static Future<void> openSettings() => openAppSettings();
 }

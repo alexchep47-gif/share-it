@@ -224,6 +224,45 @@ void main() {
     expect(host.peers.values.single.cancelledByPeer, isFalse);
   });
 
+  test('jusqu’à 10 téléphones : au-delà, refus clair ; connexions réparties', () async {
+    final host = await startHost();
+    addTearDown(host.stop);
+    var s = await PeerSession.connect(ticketFor(host), attempts: 1);
+    expect(s.connections, 4, reason: 'un seul téléphone : toutes les connexions');
+    expect(s.parallelFiles, 3);
+    s.close();
+
+    // 5 autres téléphones reçoivent déjà : chacun en ouvre moins.
+    for (var i = 0; i < 5; i++) {
+      host.peers['10.0.0.$i'] = PeerProgress('10.0.0.$i');
+    }
+    s = await PeerSession.connect(ticketFor(host), attempts: 1);
+    expect(s.connections, 1);
+    expect(s.parallelFiles, 2);
+    // Ça marche toujours, octet pour octet.
+    expect(File(await s.download(s.offer.files[0], dst)).readAsBytesSync(), big);
+    final me = host.peers['127.0.0.1']!;
+    expect(me.current, 'vidéo vacances.mp4');
+    expect(me.filesDone(host.files), 1);
+    s.close();
+
+    // 10 téléphones : le onzième est refusé.
+    host.peers.remove('127.0.0.1');
+    for (var i = 5; i < kMaxPeers; i++) {
+      host.peers['10.0.0.$i'] = PeerProgress('10.0.0.$i');
+    }
+    expect(host.activePeers, kMaxPeers);
+    await expectLater(
+      PeerSession.connect(ticketFor(host), attempts: 1),
+      throwsA(isA<TransferException>().having((e) => e.message, 'message', kTooManyPeers)),
+    );
+    // Un téléphone a fini : une place se libère.
+    host.peers['10.0.0.0']!.finished = true;
+    final ok = await PeerSession.connect(ticketFor(host), attempts: 1);
+    addTearDown(ok.close);
+    expect(host.activePeers, kMaxPeers);
+  });
+
   test('sans le bon jeton : refusé', () async {
     final host = await startHost();
     addTearDown(host.stop);
