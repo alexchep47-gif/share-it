@@ -88,6 +88,6 @@ app/lib/
 
 ## CI / Releases
 
-`.github/workflows/build.yml` : analyse + tests → APK signé → release (sur tag `v*`) avec `share-it.apk` et `version.json`.
+`.github/workflows/build.yml` : analyse + tests → APK universel signé (Android 9+) → à chaque push sur `main`, release `v<version du pubspec>` si elle n’existe pas encore (ou sur tag `v*`), avec `share-it.apk` et `version.json`. Pour publier une nouvelle version : augmenter `version:` dans `app/pubspec.yaml`.
 
 Secrets attendus pour une signature stable : `SHAREIT_KEYSTORE_BASE64`, `SHAREIT_KEYSTORE_PASSWORD`, `SHAREIT_KEY_ALIAS`, `SHAREIT_KEY_PASSWORD`.
