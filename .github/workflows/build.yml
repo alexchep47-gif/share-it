@@ -60,7 +60,7 @@ jobs:
           def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
           def mode = null
           beforeSettings { s ->
-            s.pluginManagement.repositories { maven { url = uri(mirror) } }
+            s.pluginManagement.repositories { maven { url = uri(mirror) }; gradlePluginPortal() }
             s.dependencyResolutionManagement.repositories { maven { url = uri(mirror) } }
           }
           settingsEvaluated { s ->
