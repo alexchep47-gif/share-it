@@ -53,6 +53,19 @@ jobs:
             app/android/*.gradle*
             app/android/app/*.gradle*
             app/android/gradle/wrapper/gradle-wrapper.properties
+      - name: Miroir Maven Central (évite les 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          beforeSettings { s ->
+            s.pluginManagement.repositories { maven { url = uri(mirror) } }
+          }
+          allprojects {
+            buildscript.repositories { maven { url = uri(mirror) } }
+            repositories { maven { url = uri(mirror) } }
+          }
+          GRADLE
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
