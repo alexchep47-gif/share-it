@@ -92,11 +92,19 @@ class PeerSession {
     ..idleTimeout = const Duration(seconds: 30);
   bool _cancelled = false;
 
+  /// Nom de ce téléphone, donné à l'expéditeur pour son historique.
+  static String clientName = '';
+
+  static void _name(HttpClientRequest req) {
+    if (clientName.isNotEmpty) req.headers.set('X-Share-Name', Uri.encodeComponent(clientName));
+  }
+
   Uri _uri(String path) => Uri(scheme: 'http', host: host, port: port, path: path);
 
   static Future<Map<String, dynamic>> _getJson(HttpClient c, Uri uri, {String? token}) async {
     final req = await c.getUrl(uri).timeout(const Duration(seconds: 6));
     if (token != null) req.headers.set('X-Share-Token', token);
+    _name(req);
     final res = await req.close().timeout(const Duration(seconds: 8));
     final body = await utf8.decodeStream(res);
     final j = jsonDecode(body) as Map<String, dynamic>;
@@ -135,6 +143,7 @@ class PeerSession {
     try {
       final req = await c.postUrl(Uri(scheme: 'http', host: host, port: port, path: '/pair'));
       req.headers.contentType = ContentType.json;
+      _name(req);
       req.write(jsonEncode({'pin': pin.trim()}));
       final res = await req.close().timeout(const Duration(seconds: 8));
       final j = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
@@ -158,6 +167,34 @@ class PeerSession {
   void cancel() {
     _cancelled = true;
     _client.close(force: true);
+  }
+
+  bool get isCancelled => _cancelled;
+
+  /// Annule la réception : prévient l'expéditeur puis coupe les téléchargements.
+  Future<void> cancelTransfer() async {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+    try {
+      final req = await c.postUrl(_uri('/cancel')).timeout(const Duration(seconds: 2));
+      req.headers.set('X-Share-Token', token);
+      _name(req);
+      await (await req.close().timeout(const Duration(seconds: 2))).drain<void>();
+    } catch (_) {
+      // L'autre téléphone est peut-être déjà parti : on annule quand même.
+    } finally {
+      c.close(force: true);
+      cancel();
+    }
+  }
+
+  /// Supprime les morceaux déjà reçus d'un fichier dont la réception est annulée.
+  static void discardPartial(OfferedFile f, Directory dir) {
+    final part = File('${dir.path}${Platform.pathSeparator}.${sanitizeFileName(f.name)}.${f.id}.part');
+    for (final file in [part, File('${part.path}.plan')]) {
+      try {
+        if (file.existsSync()) file.deleteSync();
+      } catch (_) {}
+    }
   }
 
   /// Télécharge un fichier dans [dir], avec reprise si un `.part` existe.
@@ -220,6 +257,7 @@ class PeerSession {
           final req = await _client.getUrl(_uri(path));
           req.headers.set('X-Share-Token', token);
           req.headers.set('Range', 'bytes=${seg.pos}-${seg.end - 1}');
+          _name(req);
           final res = await req.close();
           if (res.statusCode != 206 && !(res.statusCode == 200 && seg.pos == 0 && seg.end == f.size)) {
             final body = await utf8.decodeStream(res);
@@ -307,6 +345,7 @@ class PeerSession {
     try {
       final req = await _client.postUrl(_uri('/done'));
       req.headers.set('X-Share-Token', token);
+      _name(req);
       await (await req.close()).drain<void>();
     } catch (_) {}
   }

@@ -28,6 +28,12 @@ Aucun serveur distant : l'expéditeur fait tourner un mini-serveur local, le des
 - **Gros blocs de 1 Mo** en lecture et en écriture, écran rafraîchi ~10 fois par seconde au lieu de chaque paquet.
 - **Wi-Fi maintenu en pleine puissance** pendant le transfert (pas d'économie d'énergie qui bride le débit).
 
+### Historique et annulation
+
+- Onglet **Historique** : tous les envois et réceptions (avec qui, quand, quels fichiers, taille, durée, statut), filtrables *Tout / Envoyés / Reçus*. Touche une ligne pour voir le détail et rouvrir les fichiers encore présents. L'historique reste sur le téléphone ; l'effacer ne supprime aucun fichier.
+- **Annuler une réception** : bouton « Annuler la réception » (ou retour arrière), avec confirmation. Les fichiers déjà reçus en entier sont gardés, les morceaux incomplets supprimés, et l'expéditeur voit « Annulé par … ».
+- **Annuler un envoi** : sur l'écran d'envoi, « Annuler l'envoi » sous chaque téléphone connecté. Le destinataire est prévenu immédiatement.
+
 ## Lecteurs intégrés : tout s'ouvre dans l'app
 
 N'importe quel fichier du téléphone s'ouvre dans Share it, même sans l'avoir reçu :

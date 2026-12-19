@@ -12,6 +12,7 @@ import 'host_screen.dart';
 import 'open_file.dart';
 import 'receive_screen.dart';
 import 'send_pick_screen.dart';
+import 'history_tab.dart';
 import 'settings_tab.dart';
 import 'viewer_screen.dart';
 
@@ -49,7 +50,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['Share it', 'Fichiers reçus', 'Réglages'];
+    const titles = ['Share it', 'Fichiers reçus', 'Historique', 'Réglages'];
     return Scaffold(
       appBar: AppBar(
         title: _tab == 0 ? const Row(children: [AppLogo(size: 30), SizedBox(width: 10), Text('Share it')]) : Text(titles[_tab]),
@@ -60,6 +61,7 @@ class _HomeShellState extends State<HomeShell> {
           children: [
             HomeTab(onOpenTab: (i) => setState(() => _tab = i)),
             const FilesTab(),
+            const HistoryTab(),
             const SettingsTab(),
           ],
         ),
@@ -70,6 +72,7 @@ class _HomeShellState extends State<HomeShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Accueil'),
           NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'Fichiers'),
+          NavigationDestination(icon: Icon(Icons.history_rounded), label: 'Historique'),
           NavigationDestination(icon: Icon(Icons.tune_outlined), selectedIcon: Icon(Icons.tune_rounded), label: 'Réglages'),
         ],
       ),
@@ -95,7 +98,7 @@ class HomeTab extends StatelessWidget {
                 leading: Icon(Icons.system_update_rounded, color: t.colorScheme.primary),
                 title: Text('Version ${s.update!.version} disponible'),
                 subtitle: const Text('Touche pour mettre à jour'),
-                onTap: () => onOpenTab(2),
+                onTap: () => onOpenTab(3),
               ),
             ),
             const SizedBox(height: 16),

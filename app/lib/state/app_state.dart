@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/history.dart';
+import '../core/peer_client.dart';
 import '../core/updater.dart';
 
 /// État global : nom de l'appareil, thème, version, mise à jour disponible.
@@ -17,6 +19,7 @@ class AppState extends ChangeNotifier {
       _prefs.setString('deviceName', name);
     }
     _deviceName = name;
+    PeerSession.clientName = name;
     _themeMode = ThemeMode.values.firstWhere((m) => m.name == _prefs.getString('theme'), orElse: () => ThemeMode.dark);
   }
 
@@ -33,6 +36,9 @@ class AppState extends ChangeNotifier {
   }
 
   final SharedPreferences _prefs;
+
+  /// Historique des transferts envoyés et reçus.
+  late final TransferHistory history = TransferHistory(_prefs);
   final String version;
   final int build;
   late String _deviceName;
@@ -51,6 +57,7 @@ class AppState extends ChangeNotifier {
     final n = name.trim();
     if (n.isEmpty || n.length > 40) return;
     _deviceName = n;
+    PeerSession.clientName = n;
     await _prefs.setString('deviceName', n);
     notifyListeners();
   }

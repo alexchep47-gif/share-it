@@ -188,3 +188,6 @@ bool isNewer(String version, int build, String thanVersion, int thanBuild) {
   }
   return false;
 }
+
+/// Message reçu par l'autre téléphone quand l'expéditeur annule.
+const kCancelledBySender = 'L’envoi a été annulé par l’expéditeur.';

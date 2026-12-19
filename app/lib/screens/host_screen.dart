@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/file_types.dart';
+import '../core/history.dart';
 import '../core/host.dart';
 import '../core/native.dart';
 import '../core/permissions.dart';
@@ -43,6 +44,83 @@ class _HostScreenState extends State<HostScreen> {
   /// Mode rapide : réseau Wi-Fi Direct en 5 GHz quand les deux téléphones le permettent.
   bool _fast = true;
 
+  /// Envois déjà ajoutés à l'historique.
+  final _recorded = <PeerProgress>{};
+  AppState? _app;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _app = AppScope.read(context);
+  }
+
+  static String _peerName(PeerProgress p, int index) => p.name.isNotEmpty ? p.name : 'Téléphone $index';
+
+  /// Ajoute à l'historique les envois terminés ou annulés. [closing] : on quitte,
+  /// les envois encore en cours sont comptés comme annulés.
+  void _recordPeers(TransferHost h, {bool closing = false}) {
+    final app = _app;
+    if (app == null) return;
+    for (final (i, p) in h.peers.values.indexed) {
+      if (_recorded.contains(p)) continue;
+      if (!p.stopped && !closing) continue;
+      if (!p.stopped && p.sent == 0) continue;
+      _recorded.add(p);
+      final outcome = p.finished
+          ? TransferOutcome.done
+          : (p.cancelled || p.cancelledByPeer || DateTime.now().difference(p.lastSeen).inSeconds < 15)
+          ? TransferOutcome.cancelled
+          : TransferOutcome.interrupted;
+      app.history.add(
+        HistoryEntry(
+          direction: TransferDirection.sent,
+          peer: _peerName(p, i + 1),
+          at: DateTime.now(),
+          files: [
+            for (final f in h.files)
+              HistoryFile(
+                name: f.name,
+                size: f.size,
+                isApp: f.isApp,
+                path: f.path,
+                complete: p.finished || (p.sentByFile[f.id] ?? 0) >= f.size,
+              ),
+            if (p.sentByFile.containsKey('_app') && h.ownApkPath != null)
+              HistoryFile(name: 'Share it.apk', size: File(h.ownApkPath!).lengthSync(), isApp: true),
+          ],
+          bytes: p.sent,
+          outcome: outcome,
+          duration: p.lastSeen.difference(p.startedAt),
+          cancelledByOther: p.cancelledByPeer && !p.finished,
+        ),
+      );
+    }
+  }
+
+  Future<void> _cancelPeer(PeerProgress p, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Arrêter l’envoi vers $name ?'),
+        content: const Text('Les fichiers pas encore reçus en entier ne lui seront pas envoyés.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Continuer')),
+          FilledButton(
+            key: const Key('confirm-cancel'),
+            style: FilledButton.styleFrom(backgroundColor: Brand.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Arrêter l’envoi'),
+          ),
+        ],
+      ),
+    );
+    final h = _host;
+    if (ok != true || h == null || p.stopped) return;
+    h.cancelPeer(p.address);
+    _recordPeers(h);
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +130,7 @@ class _HostScreenState extends State<HostScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    if (_host != null) _recordPeers(_host!, closing: true);
     _host?.stop();
     if (_hotspot != null) Native.stopHotspot();
     Native.keepScreenOn(false);
@@ -65,6 +144,7 @@ class _HostScreenState extends State<HostScreen> {
       _error = null;
     });
     await _sub?.cancel();
+    if (_host != null) _recordPeers(_host!, closing: true);
     await _host?.stop();
     if (_hotspot != null) {
       await Native.stopHotspot();
@@ -117,6 +197,7 @@ class _HostScreenState extends State<HostScreen> {
     _ips = await TransferHost.localAddresses();
     await Native.keepScreenOn(true);
     _sub = host.changes.listen((_) {
+      _recordPeers(host);
       if (mounted) setState(() {});
     });
     if (!mounted) return;
@@ -264,7 +345,13 @@ class _HostScreenState extends State<HostScreen> {
                       ],
                     ),
                   ),
-                for (final (i, p) in h.peers.values.indexed) _PeerCard(peer: p, index: i + 1, total: h.totalSize),
+                for (final (i, p) in h.peers.values.indexed)
+                  _PeerCard(
+                    peer: p,
+                    name: _peerName(p, i + 1),
+                    total: h.totalSize,
+                    onCancel: () => _cancelPeer(p, _peerName(p, i + 1)),
+                  ),
                 const SizedBox(height: 8),
                 for (final f in h.files)
                   FileRow(
@@ -293,10 +380,11 @@ class _HostScreenState extends State<HostScreen> {
 }
 
 class _PeerCard extends StatelessWidget {
-  const _PeerCard({required this.peer, required this.index, required this.total});
+  const _PeerCard({required this.peer, required this.name, required this.total, required this.onCancel});
   final PeerProgress peer;
-  final int index;
+  final String name;
   final int total;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -313,12 +401,27 @@ class _PeerCard extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    peer.finished ? Icons.check_circle_rounded : Icons.phone_android_rounded,
+                    peer.finished
+                        ? Icons.check_circle_rounded
+                        : peer.stopped
+                        ? Icons.block_rounded
+                        : Icons.phone_android_rounded,
                     color: peer.finished ? Brand.success : t.colorScheme.onSurface,
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: Text('Téléphone $index', style: t.textTheme.titleMedium)),
-                  Text(peer.finished ? 'Reçu' : '${(ratio * 100).round()} %', style: t.textTheme.labelLarge),
+                  Expanded(
+                    child: Text(name, style: t.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  Text(
+                    peer.finished
+                        ? 'Reçu'
+                        : peer.cancelledByPeer
+                        ? 'Annulé par $name'
+                        : peer.cancelled
+                        ? 'Annulé'
+                        : '${(ratio * 100).round()} %',
+                    style: t.textTheme.labelLarge,
+                  ),
                 ],
               ),
               const SizedBox(height: 10),
@@ -326,6 +429,16 @@ class _PeerCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(value: peer.finished ? 1 : ratio, minHeight: 6),
               ),
+              if (!peer.stopped)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: const Key('cancel-peer'),
+                    onPressed: onCancel,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    label: const Text('Annuler l’envoi'),
+                  ),
+                ),
             ],
           ),
         ),

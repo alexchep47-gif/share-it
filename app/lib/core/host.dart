@@ -19,9 +19,21 @@ class HostFile {
 class PeerProgress {
   PeerProgress(this.address);
   final String address;
+
+  /// Nom choisi par l'autre téléphone (vide s'il ne l'a pas donné).
+  String name = '';
   final Map<String, int> sentByFile = {};
   bool finished = false;
+
+  /// Envoi annulé par moi (l'expéditeur).
+  bool cancelled = false;
+
+  /// Réception annulée par l'autre téléphone.
+  bool cancelledByPeer = false;
+  final DateTime startedAt = DateTime.now();
   DateTime lastSeen = DateTime.now();
+
+  bool get stopped => finished || cancelled || cancelledByPeer;
 
   int get sent => sentByFile.values.fold(0, (a, b) => a + b);
 }
@@ -184,7 +196,22 @@ class TransferHost {
     final ip = req.connectionInfo?.remoteAddress.address ?? '?';
     final p = peers.putIfAbsent(ip, () => PeerProgress(ip));
     p.lastSeen = DateTime.now();
+    final name = req.headers.value('x-share-name');
+    if (name != null && name.isNotEmpty) {
+      try {
+        p.name = Uri.decodeComponent(name).trim();
+        if (p.name.length > 40) p.name = p.name.substring(0, 40);
+      } catch (_) {}
+    }
     return p;
+  }
+
+  /// Arrête l'envoi vers un téléphone : ses téléchargements en cours sont coupés.
+  void cancelPeer(String address) {
+    final p = peers[address];
+    if (p == null || p.finished) return;
+    p.cancelled = true;
+    _notify();
   }
 
   DateTime _lastNotify = DateTime(2000);
@@ -226,9 +253,19 @@ class TransferHost {
     if (!_authorized(req)) return _json(req, 401, {'error': 'Accès refusé'});
 
     if (req.method == 'GET' && path == '/info') {
+      // Un téléphone qui revient après avoir tout reçu ou annulé : nouveau transfert.
+      final ip = req.connectionInfo?.remoteAddress.address ?? '?';
+      final old = peers[ip];
+      if (old != null && (old.finished || old.cancelledByPeer)) peers[ip] = PeerProgress(ip);
       _peer(req);
       _notify();
       return _json(req, 200, offer.toJson());
+    }
+
+    if (req.method == 'POST' && path == '/cancel') {
+      _peer(req).cancelledByPeer = true;
+      _notify();
+      return _json(req, 200, {'ok': true});
     }
 
     if (req.method == 'POST' && path == '/done') {
@@ -250,6 +287,7 @@ class TransferHost {
         }
       }
       if (f == null) return _json(req, 404, {'error': 'Fichier introuvable'});
+      if (_peer(req).cancelled) return _json(req, 403, {'error': kCancelledBySender});
       return _serveFile(req, f);
     }
 
@@ -287,18 +325,27 @@ class TransferHost {
     if (req.method == 'HEAD') return res.close();
 
     final peer = _peer(req);
-    var sent = start;
-    peer.sentByFile[f.id] = sent;
+    peer.sentByFile.putIfAbsent(f.id, () => 0);
     // Lecture par gros blocs (1 Mo) : beaucoup moins d'allers-retours qu'avec
     // les blocs de 64 Ko par défaut, et la mémoire reste plate même pour des Go.
-    await res.addStream(
-      readBlocks(file, start, end + 1).map((chunk) {
-        sent += chunk.length;
-        peer.sentByFile[f.id] = sent;
-        _notify(force: false);
-        return chunk;
-      }),
-    );
+    try {
+      await res.addStream(
+        readBlocks(file, start, end + 1).map((chunk) {
+          if (peer.cancelled) throw const HttpException('annulé');
+          // Plusieurs morceaux d'un même fichier partent en parallèle : on additionne.
+          peer.sentByFile[f.id] = min(size, peer.sentByFile[f.id]! + chunk.length);
+          _notify(force: false);
+          return chunk;
+        }),
+      );
+    } catch (_) {
+      // Envoi annulé ou connexion coupée : on ferme sans attendre.
+      _notify();
+      try {
+        await res.close();
+      } catch (_) {}
+      return;
+    }
     _notify();
     await res.close();
   }

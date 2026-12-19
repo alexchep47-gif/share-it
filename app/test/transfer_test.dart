@@ -164,6 +164,66 @@ void main() {
     expect(File(part).existsSync(), isFalse);
   });
 
+  test('l’expéditeur annule : le destinataire est prévenu, le nom est connu', () async {
+    final host = await startHost();
+    addTearDown(host.stop);
+    PeerSession.clientName = 'Panda 456';
+    addTearDown(() => PeerSession.clientName = '');
+    final s = await PeerSession.connect(ticketFor(host), attempts: 1);
+    addTearDown(s.close);
+    final peer = host.peers.values.single;
+    expect(peer.name, 'Panda 456');
+    host.cancelPeer(peer.address);
+    expect(peer.cancelled, isTrue);
+    await expectLater(
+      s.download(s.offer.files[0], dst),
+      throwsA(isA<TransferException>().having((e) => e.message, 'message', kCancelledBySender)),
+    );
+  });
+
+  test('l’expéditeur annule pendant l’envoi : le téléchargement s’arrête', () async {
+    final huge = List<int>.generate(24 * 1024 * 1024, (i) => i & 0xFF);
+    final hp = '${src.path}/gros.bin';
+    File(hp).writeAsBytesSync(huge);
+    files = [HostFile(id: 'g', name: 'gros.bin', path: hp, size: huge.length)];
+    final host = await startHost();
+    addTearDown(host.stop);
+    final s = await PeerSession.connect(ticketFor(host), attempts: 1);
+    addTearDown(s.close);
+    var stopped = false;
+    await expectLater(
+      s.download(
+        s.offer.files.single,
+        dst,
+        onProgress: (r, _) {
+          if (!stopped) {
+            stopped = true;
+            host.cancelPeer(host.peers.values.single.address);
+          }
+        },
+      ),
+      throwsA(isA<TransferException>().having((e) => e.message, 'message', kCancelledBySender)),
+    );
+    PeerSession.discardPartial(s.offer.files.single, dst);
+    expect(dst.listSync(), isEmpty, reason: 'rien de partiel ne reste');
+  });
+
+  test('le destinataire annule : l’expéditeur le voit', () async {
+    final host = await startHost();
+    addTearDown(host.stop);
+    final s = await PeerSession.connect(ticketFor(host), attempts: 1);
+    await s.cancelTransfer();
+    expect(s.isCancelled, isTrue);
+    final peer = host.peers.values.single;
+    expect(peer.cancelledByPeer, isTrue);
+    expect(peer.stopped, isTrue);
+
+    // Il revient plus tard : c'est un nouveau transfert.
+    final again = await PeerSession.connect(ticketFor(host), attempts: 1);
+    addTearDown(again.close);
+    expect(host.peers.values.single.cancelledByPeer, isFalse);
+  });
+
   test('sans le bon jeton : refusé', () async {
     final host = await startHost();
     addTearDown(host.stop);
