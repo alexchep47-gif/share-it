@@ -67,8 +67,10 @@ void main() {
       ssid: 'DIRECT-ab-Share',
       passphrase: 'p@ss w0rd',
       security: 'WPA3',
+      band: '5',
     );
     final back = ConnectTicket.tryParse(t.encode())!;
+    expect(back.band, '5');
     expect(back.hosts, t.hosts);
     expect(back.port, 41234);
     expect(back.token, t.token);
@@ -118,6 +120,48 @@ void main() {
     final path = await s.download(f, dst, onProgress: (r, _) => first = first < 0 ? r : first);
     expect(first, greaterThan(1000000), reason: 'la suite reprend après les octets déjà reçus');
     expect(File(path).readAsBytesSync(), big);
+  });
+
+  test('gros fichier : plusieurs connexions en parallèle, reprise d’un transfert coupé', () async {
+    final huge = List<int>.generate(21 * 1024 * 1024 + 123, (i) => (i * 31 + (i >> 11)) & 0xFF);
+    final hp = '${src.path}/film.mkv';
+    File(hp).writeAsBytesSync(huge);
+    files = [HostFile(id: 'h', name: 'film.mkv', path: hp, size: huge.length)];
+    final host = await startHost();
+    addTearDown(host.stop);
+
+    // 1er essai interrompu en cours de route.
+    final s1 = await PeerSession.connect(ticketFor(host), attempts: 1);
+    final f = s1.offer.files.single;
+    var cut = false;
+    await expectLater(
+      s1.download(
+        f,
+        dst,
+        onProgress: (r, _) {
+          if (r > 0 && !cut) {
+            cut = true;
+            s1.cancel();
+          }
+        },
+      ),
+      throwsA(isA<TransferException>()),
+    );
+    final part = '${dst.path}/.film.mkv.h.part';
+    expect(File('$part.plan').existsSync(), isTrue, reason: 'le plan des morceaux est gardé pour reprendre');
+    // Les morceaux avancent en parallèle : plusieurs connexions ont servi.
+    expect(host.peers.values.single.sentByFile['h'], isNotNull);
+
+    // 2e essai : reprend chaque morceau là où il s'était arrêté.
+    final s2 = await PeerSession.connect(ticketFor(host), attempts: 1);
+    addTearDown(s2.close);
+    var first = -1;
+    final path = await s2.download(f, dst, onProgress: (r, _) => first = first < 0 ? r : first);
+    expect(first, greaterThanOrEqualTo(1024 * 1024), reason: 'ce qui était reçu n’est pas retéléchargé');
+    expect(File(path).lengthSync(), huge.length);
+    expect(File(path).readAsBytesSync(), huge);
+    expect(File('$part.plan').existsSync(), isFalse);
+    expect(File(part).existsSync(), isFalse);
   });
 
   test('sans le bon jeton : refusé', () async {

@@ -86,11 +86,15 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         } catch (_) {
           if (!ticket.hasHotspot || !Native.supported) rethrow;
         }
+        const compat = 'Sur l’autre téléphone, touche « Mode compatible (2,4 GHz) » puis scanne à nouveau.';
+        if (ticket.band == '5' && !await Native.supports5GHz()) {
+          throw TransferException('Ton téléphone ne capte pas le Wi-Fi 5 GHz. $compat');
+        }
         setState(() => _status = 'Connexion au point d’accès « ${ticket.ssid} »…');
         try {
           _joined = await Native.joinWifi(ticket.ssid!, ticket.passphrase ?? '', ticket.security);
         } on NativeException catch (e) {
-          throw TransferException(e.message);
+          throw TransferException(ticket.band == '5' ? '${e.message}. $compat' : e.message);
         }
         setState(() => _status = 'Ouverture de la session…');
         return PeerSession.connect(ticket, attempts: 5);

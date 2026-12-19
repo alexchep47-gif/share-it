@@ -20,6 +20,14 @@ Autres chemins, sans QR code :
 
 Aucun serveur distant : l'expéditeur fait tourner un mini-serveur local, le destinataire télécharge directement depuis lui, avec **reprise automatique** en cas de coupure.
 
+### Transfert rapide
+
+- **Wi-Fi 5 GHz direct** (Android 10+) : l'expéditeur crée un groupe Wi-Fi Direct sur la bande 5 GHz, bien plus rapide et moins encombrée que le 2,4 GHz. Si le téléphone ne le permet pas, retour automatique au point d'accès classique. Un bouton **Mode compatible (2,4 GHz)** sert aux téléphones qui ne captent pas le 5 GHz.
+- **Plusieurs connexions en parallèle** : un gros fichier est découpé en 4 morceaux téléchargés en même temps ; un morceau terminé vient aider le plus lent. La reprise après coupure garde chaque morceau.
+- **Plusieurs fichiers à la fois** (3) : les petits fichiers ne laissent plus le Wi-Fi au repos.
+- **Gros blocs de 1 Mo** en lecture et en écriture, écran rafraîchi ~10 fois par seconde au lieu de chaque paquet.
+- **Wi-Fi maintenu en pleine puissance** pendant le transfert (pas d'économie d'énergie qui bride le débit).
+
 ## Lecteurs intégrés : tout s'ouvre dans l'app
 
 Chaque type de fichier a son propre lecteur, sans autre application. Si l'extension manque ou ment, le type est **reconnu d'après le contenu** du fichier.
@@ -71,7 +79,7 @@ Android refuse toute mise à jour qui n'est pas signée avec la même clé : une
 
 | Autorisation | Pourquoi |
 | :-- | :-- |
-| Appareils Wi-Fi à proximité (13+) / localisation (8–12) | Créer le point d'accès |
+| Appareils Wi-Fi à proximité (13+) / localisation (8–12) | Créer le point d'accès ou le réseau Wi-Fi Direct 5 GHz |
 | Caméra | Scanner le QR code |
 | Installer des applications | Installer un APK reçu ou une mise à jour |
 

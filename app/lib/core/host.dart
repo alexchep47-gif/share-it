@@ -187,8 +187,16 @@ class TransferHost {
     return p;
   }
 
-  void _notify() {
-    if (!_changes.isClosed) _changes.add(null);
+  DateTime _lastNotify = DateTime(2000);
+
+  /// Prévient l'écran. Pendant un transfert, au plus ~8 fois par seconde :
+  /// redessiner l'écran à chaque morceau reçu ralentit nettement les petits téléphones.
+  void _notify({bool force = true}) {
+    if (_changes.isClosed) return;
+    final now = DateTime.now();
+    if (!force && now.difference(_lastNotify).inMilliseconds < 120) return;
+    _lastNotify = now;
+    _changes.add(null);
   }
 
   Future<void> _handle(HttpRequest req) async {
@@ -281,15 +289,37 @@ class TransferHost {
     final peer = _peer(req);
     var sent = start;
     peer.sentByFile[f.id] = sent;
-    // Lecture par morceaux : la mémoire reste plate, même pour un fichier de plusieurs Go.
+    // Lecture par gros blocs (1 Mo) : beaucoup moins d'allers-retours qu'avec
+    // les blocs de 64 Ko par défaut, et la mémoire reste plate même pour des Go.
     await res.addStream(
-      file.openRead(start, end + 1).map((chunk) {
+      readBlocks(file, start, end + 1).map((chunk) {
         sent += chunk.length;
         peer.sentByFile[f.id] = sent;
-        _notify();
+        _notify(force: false);
         return chunk;
       }),
     );
+    _notify();
     await res.close();
+  }
+}
+
+/// Taille des blocs lus sur le disque et envoyés sur le réseau.
+const kBlockSize = 1 << 20;
+
+/// Lit [file] de [start] (inclus) à [end] (exclu) par blocs de [kBlockSize].
+Stream<List<int>> readBlocks(File file, int start, int end) async* {
+  final raf = await file.open();
+  try {
+    await raf.setPosition(start);
+    var left = end - start;
+    while (left > 0) {
+      final b = await raf.read(min(left, kBlockSize));
+      if (b.isEmpty) break;
+      left -= b.length;
+      yield b;
+    }
+  } finally {
+    await raf.close();
   }
 }

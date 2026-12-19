@@ -40,6 +40,9 @@ class _HostScreenState extends State<HostScreen> {
   StreamSubscription<void>? _sub;
   late bool _wantHotspot = widget.useHotspot && Native.supported;
 
+  /// Mode rapide : réseau Wi-Fi Direct en 5 GHz quand les deux téléphones le permettent.
+  bool _fast = true;
+
   @override
   void initState() {
     super.initState();
@@ -71,7 +74,7 @@ class _HostScreenState extends State<HostScreen> {
     if (_wantHotspot) {
       try {
         if (await Perms.hotspot()) {
-          _hotspot = await Native.startHotspot();
+          _hotspot = await Native.startHotspot(fast: _fast);
           // Laisse à l'interface du point d'accès le temps d'obtenir son adresse.
           await Future<void>.delayed(const Duration(milliseconds: 1200));
         } else {
@@ -136,6 +139,7 @@ class _HostScreenState extends State<HostScreen> {
       ssid: _hotspot?.ssid,
       passphrase: _hotspot?.passphrase,
       security: _hotspot?.security ?? 'WPA2',
+      band: _hotspot?.band ?? '',
     );
   }
 
@@ -207,6 +211,8 @@ class _HostScreenState extends State<HostScreen> {
                               icon: _mode == _Mode.hotspot ? Icons.wifi_tethering_rounded : Icons.wifi_rounded,
                               positive: true,
                             ),
+                            if (_hotspot?.isFast == true)
+                              const Pill('Wi-Fi 5 GHz · rapide', icon: Icons.bolt_rounded, positive: true),
                             Pill('Code PIN ${h.pin}', icon: Icons.pin_rounded),
                           ],
                         ),
@@ -221,6 +227,20 @@ class _HostScreenState extends State<HostScreen> {
                 if (_error != null) ...[
                   const SizedBox(height: 10),
                   Text(_error!, textAlign: TextAlign.center, style: t.textTheme.bodySmall),
+                ],
+                if (_hotspot?.isFast == true && h.peers.isEmpty) ...[
+                  const SizedBox(height: 6),
+                  TextButton(
+                    key: const Key('compat-mode'),
+                    onPressed: () {
+                      setState(() => _fast = false);
+                      _start();
+                    },
+                    child: const Text(
+                      'L’autre téléphone ne trouve pas le réseau ? Mode compatible (2,4 GHz)',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ],
                 if (Native.supported) ...[
                   const SizedBox(height: 8),

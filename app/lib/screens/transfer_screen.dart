@@ -15,6 +15,9 @@ import 'viewer_screen.dart';
 
 enum _St { waiting, running, done, failed }
 
+/// Nombre de fichiers reçus en même temps.
+const kParallelFiles = 3;
+
 class _Item {
   _Item(this.file);
   final OfferedFile file;
@@ -68,32 +71,39 @@ class _TransferScreenState extends State<TransferScreen> {
     await Native.keepScreenOn(true);
     final dir = await Storage.receivedDir();
     _watch.start();
-    for (final it in _items) {
-      if (!mounted) return;
-      if (it.state == _St.done) continue;
-      setState(() {
-        it.state = _St.running;
-        it.error = null;
-      });
-      try {
-        it.path = await widget.session.download(
-          it.file,
-          dir,
-          onProgress: (r, _) {
-            it.received = r;
-            if (mounted) setState(() {});
-          },
-        );
-        it.state = _St.done;
-      } on TransferException catch (e) {
-        it.state = _St.failed;
-        it.error = e.message;
-      } catch (_) {
-        it.state = _St.failed;
-        it.error = 'Échec de l’enregistrement';
+    // Plusieurs fichiers à la fois : les petits fichiers (photos, musique)
+    // ne laissent plus le Wi-Fi au repos entre deux envois.
+    final queue = _items.where((i) => i.state != _St.done).toList();
+    Future<void> worker() async {
+      while (queue.isNotEmpty && mounted) {
+        final it = queue.removeAt(0);
+        setState(() {
+          it.state = _St.running;
+          it.error = null;
+        });
+        try {
+          it.path = await widget.session.download(
+            it.file,
+            dir,
+            onProgress: (r, _) {
+              it.received = r;
+              if (mounted) setState(() {});
+            },
+          );
+          it.state = _St.done;
+        } on TransferException catch (e) {
+          it.state = _St.failed;
+          it.error = e.message;
+        } catch (_) {
+          it.state = _St.failed;
+          it.error = 'Échec de l’enregistrement';
+        }
+        if (mounted) setState(() {});
       }
-      if (mounted) setState(() {});
     }
+
+    await Future.wait([for (var i = 0; i < kParallelFiles; i++) worker()]);
+    if (!mounted) return;
     _watch.stop();
     _running = false;
     await Native.keepScreenOn(false);

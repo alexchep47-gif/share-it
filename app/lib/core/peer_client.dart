@@ -1,8 +1,76 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'protocol.dart';
+
+/// Nombre de connexions parallèles pour un gros fichier.
+const kParallelConnections = 4;
+
+/// En dessous de cette taille, une seule connexion suffit.
+const kSplitThreshold = 8 << 20;
+
+/// Taille des écritures sur disque.
+const kBlockBytes = 1 << 20;
+
+/// Morceau d'un fichier : octets [start, end), déjà reçus jusqu'à [pos].
+class _Segment {
+  _Segment(this.start, this.end, [int? pos]) : pos = pos ?? start;
+  final int start;
+  int end;
+  int pos;
+
+  static List<_Segment> split(int from, int size, int n) {
+    if (size == 0) return [_Segment(0, 0)];
+    final left = size - from;
+    if (n <= 1 || left < kSplitThreshold) return [_Segment(0, size, from)];
+    final step = (left / n).ceil();
+    final l = [for (var a = from; a < size; a += step) _Segment(a, a + step > size ? size : a + step)];
+    // Le premier morceau couvre aussi ce qui était déjà reçu.
+    l[0] = _Segment(0, l[0].end, from);
+    return l;
+  }
+
+  static int done(List<_Segment> s, int size) => s.fold(0, (a, x) => a + (x.pos - x.start));
+
+  /// Coupe en deux le morceau qui a le plus de reste (s'il vaut la peine).
+  static _Segment? steal(List<_Segment> s) {
+    _Segment? best;
+    for (final x in s) {
+      if (best == null || x.end - x.pos > best.end - best.pos) best = x;
+    }
+    if (best == null || best.end - best.pos < 4 * kBlockBytes) return null;
+    final mid = best.pos + ((best.end - best.pos) ~/ 2);
+    final tail = _Segment(mid, best.end);
+    best.end = mid;
+    return tail;
+  }
+
+  static String encode(List<_Segment> s) => jsonEncode([
+    for (final x in s) [x.start, x.end, x.pos],
+  ]);
+
+  static List<_Segment>? load(File plan, int size) {
+    try {
+      if (!plan.existsSync()) return null;
+      final l = (jsonDecode(plan.readAsStringSync()) as List).map((e) {
+        final v = (e as List).cast<int>();
+        return _Segment(v[0], v[1], v[2]);
+      }).toList();
+      // Le plan doit couvrir exactement tout le fichier.
+      final sorted = List.of(l)..sort((a, b) => a.start.compareTo(b.start));
+      var at = 0;
+      for (final x in sorted) {
+        if (x.start != at || x.pos < x.start || x.pos > x.end) return null;
+        at = x.end;
+      }
+      return at == size ? l : null;
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
 class TransferException implements Exception {
   TransferException(this.message);
@@ -93,61 +161,143 @@ class PeerSession {
   }
 
   /// Télécharge un fichier dans [dir], avec reprise si un `.part` existe.
+  /// Les gros fichiers sont découpés en morceaux téléchargés en parallèle sur
+  /// plusieurs connexions : le Wi-Fi est bien mieux exploité qu'avec une seule.
   /// Renvoie le chemin final.
   Future<String> download(
     OfferedFile f,
     Directory dir, {
     void Function(int received, int total)? onProgress,
     bool appUpdate = false,
+    int connections = kParallelConnections,
   }) async {
     if (!dir.existsSync()) dir.createSync(recursive: true);
     final name = sanitizeFileName(f.name);
     final part = File('${dir.path}${Platform.pathSeparator}.$name.${f.id}.part');
-    var have = part.existsSync() ? part.lengthSync() : 0;
-    if (have > f.size) {
-      part.deleteSync();
-      have = 0;
+    final plan = File('${part.path}.plan');
+    final path = appUpdate ? '/app.apk' : '/file/${f.id}';
+
+    // Reprise : soit un plan de morceaux enregistré, soit un début de fichier continu.
+    var segments = _Segment.load(plan, f.size);
+    if (segments == null) {
+      var have = part.existsSync() ? part.lengthSync() : 0;
+      if (have > f.size) have = 0;
+      segments = _Segment.split(have, f.size, f.size >= kSplitThreshold ? connections : 1);
+      if (have == 0 && part.existsSync()) part.deleteSync();
     }
-    for (var attempt = 0; ; attempt++) {
-      if (_cancelled) throw TransferException('Transfert annulé');
-      try {
-        final req = await _client.getUrl(_uri(appUpdate ? '/app.apk' : '/file/${f.id}'));
-        req.headers.set('X-Share-Token', token);
-        if (have > 0) req.headers.set('Range', 'bytes=$have-');
-        final res = await req.close();
-        if (res.statusCode != 200 && res.statusCode != 206) {
-          final body = await utf8.decodeStream(res);
-          String msg = 'Erreur ${res.statusCode}';
-          try {
-            msg = '${(jsonDecode(body) as Map)['error']}';
-          } catch (_) {}
-          throw TransferException(msg);
-        }
-        if (res.statusCode == 200) have = 0;
-        final sink = part.openWrite(mode: have > 0 ? FileMode.append : FileMode.write);
-        var received = have;
-        try {
-          await for (final chunk in res) {
-            if (_cancelled) throw TransferException('Transfert annulé');
-            sink.add(chunk);
-            received += chunk.length;
-            onProgress?.call(received, f.size);
-          }
-        } finally {
-          await sink.close();
-        }
-        have = received;
-        if (have < f.size) throw const SocketException('incomplet');
-        break;
-      } on TransferException {
-        rethrow;
-      } catch (_) {
-        if (_cancelled) throw TransferException('Transfert annulé');
-        if (attempt >= 4) throw TransferException('Connexion perdue pendant « ${f.name} ».');
-        await Future<void>.delayed(Duration(milliseconds: 600 * (attempt + 1)));
-        have = part.existsSync() ? part.lengthSync() : 0; // reprise là où on s'est arrêté
+    final raf = await part.open(mode: FileMode.append);
+    var lastReport = DateTime(2000);
+    void report({bool force = false}) {
+      if (onProgress == null) return;
+      final now = DateTime.now();
+      if (!force && now.difference(lastReport).inMilliseconds < 100) return;
+      lastReport = now;
+      onProgress(_Segment.done(segments!, f.size), f.size);
+    }
+
+    var lastSave = DateTime.now();
+    Future<void> save() async {
+      if (segments!.length > 1 || segments.first.start > 0) {
+        await plan.writeAsString(_Segment.encode(segments));
       }
     }
+
+    // L'écriture sur disque est sérialisée : un seul RandomAccessFile partagé.
+    var writing = Future<void>.value();
+    Future<void> write(int at, Uint8List data) {
+      final next = writing.then((_) async {
+        await raf.setPosition(at);
+        await raf.writeFrom(data);
+      });
+      writing = next;
+      return next;
+    }
+
+    Future<void> worker(_Segment seg) async {
+      for (var attempt = 0; seg.pos < seg.end; attempt++) {
+        if (_cancelled) throw TransferException('Transfert annulé');
+        try {
+          final req = await _client.getUrl(_uri(path));
+          req.headers.set('X-Share-Token', token);
+          req.headers.set('Range', 'bytes=${seg.pos}-${seg.end - 1}');
+          final res = await req.close();
+          if (res.statusCode != 206 && !(res.statusCode == 200 && seg.pos == 0 && seg.end == f.size)) {
+            final body = await utf8.decodeStream(res);
+            String msg = 'Erreur ${res.statusCode}';
+            try {
+              msg = '${(jsonDecode(body) as Map)['error']}';
+            } catch (_) {}
+            throw TransferException(msg);
+          }
+          // On regroupe les petits paquets réseau en blocs de 1 Mo avant d'écrire.
+          final buf = BytesBuilder(copy: false);
+          var bufAt = seg.pos;
+          Future<void> flush() async {
+            if (buf.isEmpty) return;
+            final n = buf.length;
+            await write(bufAt, buf.takeBytes());
+            bufAt += n;
+            seg.pos = bufAt;
+          }
+
+          await for (final chunk in res) {
+            if (_cancelled) throw TransferException('Transfert annulé');
+            final room = seg.end - (bufAt + buf.length);
+            if (room <= 0) break; // morceau raccourci par un autre travailleur
+            buf.add(chunk.length > room ? chunk.sublist(0, room) : chunk);
+            if (buf.length >= kBlockBytes) {
+              await flush();
+              report();
+              if (DateTime.now().difference(lastSave).inSeconds >= 2) {
+                lastSave = DateTime.now();
+                await save();
+              }
+            }
+            if (bufAt + buf.length >= seg.end) break;
+          }
+          await flush();
+          report();
+          if (seg.pos < seg.end) throw const SocketException('incomplet');
+        } on TransferException {
+          rethrow;
+        } catch (_) {
+          if (_cancelled) throw TransferException('Transfert annulé');
+          if (attempt >= 5) throw TransferException('Connexion perdue pendant « ${f.name} ».');
+          await Future<void>.delayed(Duration(milliseconds: 500 * (attempt + 1)));
+        }
+      }
+    }
+
+    // Quand un travailleur a fini, il reprend la moitié du plus gros morceau restant.
+    Future<void> runFrom(_Segment first) async {
+      var seg = first;
+      while (true) {
+        await worker(seg);
+        final next = _Segment.steal(segments!);
+        if (next == null) return;
+        segments.add(next);
+        seg = next;
+      }
+    }
+
+    try {
+      await Future.wait([
+        for (final seg in List.of(segments))
+          if (seg.pos < seg.end) runFrom(seg),
+      ]);
+      await writing;
+      if (await raf.length() > f.size) await raf.truncate(f.size);
+    } catch (e) {
+      try {
+        await writing;
+      } catch (_) {}
+      await raf.close();
+      await save().catchError((_) {});
+      rethrow;
+    }
+    await raf.close();
+    report(force: true);
+    if (plan.existsSync()) plan.deleteSync();
     final target = uniquePath(dir, name);
     await part.rename(target);
     return target;

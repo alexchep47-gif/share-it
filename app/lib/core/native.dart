@@ -3,10 +3,14 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 class HotspotInfo {
-  const HotspotInfo(this.ssid, this.passphrase, this.security);
+  const HotspotInfo(this.ssid, this.passphrase, this.security, {this.band = ''});
   final String ssid;
   final String passphrase;
   final String security;
+
+  /// « 5 » : groupe Wi-Fi Direct en 5 GHz (mode rapide). Vide : point d'accès local classique.
+  final String band;
+  bool get isFast => band == '5';
 }
 
 class InstalledApp {
@@ -55,11 +59,15 @@ class Native {
     }
   }
 
-  static Future<HotspotInfo?> startHotspot() async {
-    final m = await _call<Map<Object?, Object?>>('startHotspot');
+  /// [fast] : essaie d'abord un réseau Wi-Fi Direct en 5 GHz, bien plus rapide.
+  static Future<HotspotInfo?> startHotspot({bool fast = true}) async {
+    final m = await _call<Map<Object?, Object?>>('startHotspot', {'fast': fast});
     if (m == null) return null;
-    return HotspotInfo('${m['ssid']}', '${m['passphrase']}', '${m['security']}');
+    return HotspotInfo('${m['ssid']}', '${m['passphrase']}', '${m['security']}', band: '${m['band'] ?? ''}');
   }
+
+  /// Le Wi-Fi de ce téléphone capte-t-il la bande 5 GHz ?
+  static Future<bool> supports5GHz() async => await _call<bool>('supports5GHz') ?? true;
 
   static Future<void> stopHotspot() => _call<bool>('stopHotspot');
 

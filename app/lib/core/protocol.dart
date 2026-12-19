@@ -80,6 +80,7 @@ class ConnectTicket {
     this.ssid,
     this.passphrase,
     this.security = 'WPA2',
+    this.band = '',
   });
 
   final List<String> hosts;
@@ -91,6 +92,9 @@ class ConnectTicket {
   final String? ssid;
   final String? passphrase;
   final String security;
+
+  /// « 5 » quand le réseau de l'expéditeur est en 5 GHz (mode rapide).
+  final String band;
 
   bool get hasHotspot => ssid != null && ssid!.isNotEmpty;
 
@@ -105,6 +109,7 @@ class ConnectTicket {
       if (hasHotspot) 's': ssid!,
       if (hasHotspot && passphrase != null) 'k': passphrase!,
       if (hasHotspot) 'w': security,
+      if (hasHotspot && band.isNotEmpty) 'b': band,
     },
   ).toString();
 
@@ -124,6 +129,7 @@ class ConnectTicket {
       ssid: q['s'],
       passphrase: q['k'],
       security: q['w'] ?? 'WPA2',
+      band: q['b'] ?? '',
     );
   }
 }

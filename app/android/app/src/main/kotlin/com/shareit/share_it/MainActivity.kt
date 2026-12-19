@@ -15,6 +15,9 @@ import android.net.wifi.SoftApConfiguration
 import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
+import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pGroup
+import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -25,6 +28,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.SecureRandom
 import java.util.concurrent.Executors
 
 /**
@@ -36,6 +40,11 @@ class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
+    // Groupe Wi-Fi Direct en 5 GHz : le mode le plus rapide entre deux téléphones.
+    private var p2p: WifiP2pManager? = null
+    private var p2pChannel: WifiP2pManager.Channel? = null
+    private var p2pActive = false
+    private var wifiLock: WifiManager.WifiLock? = null
     private var joinCallback: ConnectivityManager.NetworkCallback? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     // PdfRenderer n'est pas utilisable depuis plusieurs fils : un exécuteur dédié.
@@ -57,7 +66,15 @@ class MainActivity : FlutterActivity() {
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "startHotspot" -> startHotspot(result)
+                "startHotspot" -> {
+                    val fast = call.argument<Boolean>("fast") != false
+                    if (fast && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifi.is5GHzBandSupported) {
+                        startFastGroup(result)
+                    } else {
+                        startHotspot(result)
+                    }
+                }
+                "supports5GHz" -> result.success(wifi.is5GHzBandSupported)
                 "stopHotspot" -> { stopHotspot(); result.success(true) }
                 "joinWifi" -> joinWifi(
                     call.argument<String>("ssid") ?: "",
@@ -72,8 +89,10 @@ class MainActivity : FlutterActivity() {
                 "keepScreenOn" -> {
                     if (call.argument<Boolean>("on") == true) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        holdWifi(true)
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        holdWifi(false)
                     }
                     result.success(true)
                 }
@@ -123,7 +142,9 @@ class MainActivity : FlutterActivity() {
                     ssid = c?.SSID ?: ""
                     pass = c?.preSharedKey ?: ""
                 }
-                reply { result.success(mapOf("ssid" to ssid.trim('"'), "passphrase" to pass.trim('"'), "security" to security)) }
+                reply {
+                    result.success(mapOf("ssid" to ssid.trim('"'), "passphrase" to pass.trim('"'), "security" to security, "band" to ""))
+                }
             }
 
             override fun onStopped() {
@@ -145,6 +166,114 @@ class MainActivity : FlutterActivity() {
     private fun stopHotspot() {
         try { hotspot?.close() } catch (_: Exception) {}
         hotspot = null
+        if (p2pActive) {
+            p2pActive = false
+            val ch = p2pChannel
+            if (ch != null) try { p2p?.removeGroup(ch, null) } catch (_: Exception) {}
+        }
+    }
+
+    private fun randomText(n: Int): String {
+        val chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val r = SecureRandom()
+        return (1..n).map { chars[r.nextInt(chars.length)] }.joinToString("")
+    }
+
+    /**
+     * Crée un groupe Wi-Fi Direct sur la bande 5 GHz. Les autres téléphones le
+     * rejoignent comme un point d'accès ordinaire (SSID + mot de passe du QR code).
+     * En 5 GHz, le débit est plusieurs fois celui du point d'accès 2,4 GHz.
+     * En cas d'échec, on revient au point d'accès local habituel.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun startFastGroup(result: MethodChannel.Result) {
+        stopHotspot()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { startHotspot(result); return }
+        val mgr = applicationContext.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
+        val ch = try { mgr?.initialize(applicationContext, mainLooper, null) } catch (_: Exception) { null }
+        if (mgr == null || ch == null) { startHotspot(result); return }
+        p2p = mgr
+        p2pChannel = ch
+        var done = false
+        fun fallback() {
+            if (done) return
+            done = true
+            p2pActive = false
+            try { mgr.removeGroup(ch, null) } catch (_: Exception) {}
+            startHotspot(result)
+        }
+        fun success(g: WifiP2pGroup) {
+            if (done) return
+            done = true
+            val band = if (g.frequency >= 4900) "5" else "2.4"
+            result.success(mapOf("ssid" to g.networkName, "passphrase" to (g.passphrase ?: ""), "security" to "WPA2", "band" to band))
+        }
+        val config = try {
+            WifiP2pConfig.Builder()
+                .setNetworkName("DIRECT-" + randomText(2) + "-ShareIt")
+                .setPassphrase(randomText(12))
+                .setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ)
+                .build()
+        } catch (_: Exception) { null }
+        if (config == null) { fallback(); return }
+        // Un ancien groupe resté ouvert empêche d'en créer un nouveau.
+        val create = Runnable {
+            try {
+                mgr.createGroup(ch, config, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        p2pActive = true
+                        var tries = 0
+                        fun poll() {
+                            try {
+                                mgr.requestGroupInfo(ch) { g ->
+                                    if (g != null && g.isGroupOwner && !g.networkName.isNullOrEmpty()) {
+                                        success(g)
+                                    } else if (++tries < 20) {
+                                        main.postDelayed({ poll() }, 300)
+                                    } else {
+                                        fallback()
+                                    }
+                                }
+                            } catch (_: Exception) { fallback() }
+                        }
+                        poll()
+                    }
+
+                    override fun onFailure(reason: Int) { fallback() }
+                })
+            } catch (_: Exception) { fallback() }
+        }
+        try {
+            mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() { main.postDelayed(create, 300) }
+                override fun onFailure(reason: Int) { main.post(create) }
+            })
+        } catch (_: Exception) { main.post(create) }
+        // Filet de sécurité : jamais plus de 10 s d'attente.
+        main.postDelayed({ if (!done) fallback() }, 10000)
+    }
+
+    /** Empêche le Wi-Fi de s'économiser pendant un transfert (sinon le débit s'écroule). */
+    @Suppress("DEPRECATION")
+    private fun holdWifi(on: Boolean) {
+        try {
+            if (on) {
+                if (wifiLock == null) {
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    wifiLock = wifi.createWifiLock(mode, "shareit:transfer").apply {
+                        setReferenceCounted(false)
+                        acquire()
+                    }
+                }
+            } else {
+                wifiLock?.release()
+                wifiLock = null
+            }
+        } catch (_: Exception) {}
     }
 
     // ------------------------------------------------------------ rejoindre un point d'accès
@@ -378,6 +507,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopHotspot()
+        holdWifi(false)
         leaveWifi()
         try { multicastLock?.release() } catch (_: Exception) {}
         pdfIo.execute {
