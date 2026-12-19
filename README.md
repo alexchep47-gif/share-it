@@ -30,6 +30,10 @@ Aucun serveur distant : l'expéditeur fait tourner un mini-serveur local, le des
 
 ## Lecteurs intégrés : tout s'ouvre dans l'app
 
+N'importe quel fichier du téléphone s'ouvre dans Share it, même sans l'avoir reçu :
+- bouton **Ouvrir un fichier** sur l'accueil et dans « Fichiers » ;
+- depuis toute autre application : **Ouvrir avec → Share it** (gestionnaire de fichiers, messagerie, navigateur…).
+
 Chaque type de fichier a son propre lecteur, sans autre application. Si l'extension manque ou ment, le type est **reconnu d'après le contenu** du fichier.
 
 | Type | Extensions (exemples) | Lecteur |

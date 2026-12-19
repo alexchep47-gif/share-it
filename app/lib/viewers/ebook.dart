@@ -15,7 +15,7 @@ Book parseEpub(Uint8List bytes) {
   var opfPath = container?.descendantElements.where((e) => e.name.local == 'rootfile').firstOrNull?.getAttribute('full-path');
   opfPath ??= a.files.map((f) => f.name).where((n) => n.toLowerCase().endsWith('.opf')).firstOrNull;
   final opf = opfPath == null ? null : zipXml(a, opfPath);
-  if (opf == null || opfPath == null) throw const ViewerException('Livre EPUB illisible.');
+  if (opf == null || opfPath == null) throw const ViewerException('Ce livre est illisible.');
   final base = dirOf(opfPath);
 
   String? meta(String local) {
@@ -125,7 +125,7 @@ Book parseFb2(Uint8List bytes) {
   try {
     doc = XmlDocument.parse(decodeXmlBytes(bytes).replaceFirst(RegExp(r'^\uFEFF'), ''));
   } catch (_) {
-    throw const ViewerException('Livre FB2 illisible.');
+    throw const ViewerException('Ce livre est illisible.');
   }
   String local(XmlElement e) => e.name.local;
   final binaries = <String, Uint8List>{};

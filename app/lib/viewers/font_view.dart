@@ -47,7 +47,7 @@ class _FontViewState extends State<FontView> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Cette police ne peut pas être affichée (WOFF ou fichier abîmé).');
+      if (mounted) setState(() => _error = 'Cette police ne peut pas être affichée.');
     }
   }
 

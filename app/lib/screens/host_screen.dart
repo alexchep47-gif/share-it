@@ -123,7 +123,7 @@ class _HostScreenState extends State<HostScreen> {
     setState(() {
       _mode = _ips.isEmpty && _hotspot == null ? _Mode.failed : (_hotspot != null ? _Mode.hotspot : _Mode.localNetwork);
       if (_mode == _Mode.failed) {
-        _error = 'Aucun réseau : active le Wi-Fi ou ton point d’accès, puis réessaie.';
+        _error = 'Connexion impossible : active le Wi-Fi, puis réessaie.';
       }
     });
   }
@@ -207,19 +207,14 @@ class _HostScreenState extends State<HostScreen> {
                           runSpacing: 8,
                           children: [
                             Pill(
-                              _mode == _Mode.hotspot ? 'Point d’accès Share it' : 'Même Wi-Fi',
+                              _mode == _Mode.hotspot ? 'Réseau Share it' : 'Même Wi-Fi',
                               icon: _mode == _Mode.hotspot ? Icons.wifi_tethering_rounded : Icons.wifi_rounded,
                               positive: true,
                             ),
-                            if (_hotspot?.isFast == true)
-                              const Pill('Wi-Fi 5 GHz · rapide', icon: Icons.bolt_rounded, positive: true),
-                            Pill('Code PIN ${h.pin}', icon: Icons.pin_rounded),
+                            if (_hotspot?.isFast == true) const Pill('Mode rapide', icon: Icons.bolt_rounded, positive: true),
+                            Pill('Code ${h.pin}', icon: Icons.pin_rounded),
                           ],
                         ),
-                        if (_hotspot != null) ...[
-                          const SizedBox(height: 12),
-                          Text('Réseau « ${_hotspot!.ssid} »', style: t.textTheme.bodySmall),
-                        ],
                       ],
                     ),
                   ),
@@ -237,7 +232,7 @@ class _HostScreenState extends State<HostScreen> {
                       _start();
                     },
                     child: const Text(
-                      'L’autre téléphone ne trouve pas le réseau ? Mode compatible (2,4 GHz)',
+                      'L’autre téléphone n’arrive pas à se connecter ? Mode compatible',
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -250,8 +245,10 @@ class _HostScreenState extends State<HostScreen> {
                       setState(() => _wantHotspot = v);
                       _start();
                     },
-                    title: const Text('Créer un point d’accès'),
-                    subtitle: const Text('Aucun Wi-Fi ni internet nécessaire. Désactive pour utiliser le Wi-Fi actuel.'),
+                    title: const Text('Créer un réseau Share it'),
+                    subtitle: const Text(
+                      'Pas besoin de Wi-Fi ni d’internet. Désactive pour passer par le Wi-Fi où tu es connecté.',
+                    ),
                   ),
                 ],
                 const SizedBox(height: 14),
@@ -267,10 +264,14 @@ class _HostScreenState extends State<HostScreen> {
                       ],
                     ),
                   ),
-                for (final p in h.peers.values) _PeerCard(peer: p, total: h.totalSize),
+                for (final (i, p) in h.peers.values.indexed) _PeerCard(peer: p, index: i + 1, total: h.totalSize),
                 const SizedBox(height: 8),
                 for (final f in h.files)
-                  FileRow(title: f.name, subtitle: formatBytes(f.size), kind: f.isApp ? FileKind.app : kindOf(f.name)),
+                  FileRow(
+                    title: displayName(f.name, isApp: f.isApp),
+                    subtitle: formatBytes(f.size),
+                    kind: f.isApp ? FileKind.app : kindOf(f.name),
+                  ),
               ],
             ],
           ),
@@ -292,8 +293,9 @@ class _HostScreenState extends State<HostScreen> {
 }
 
 class _PeerCard extends StatelessWidget {
-  const _PeerCard({required this.peer, required this.total});
+  const _PeerCard({required this.peer, required this.index, required this.total});
   final PeerProgress peer;
+  final int index;
   final int total;
 
   @override
@@ -315,7 +317,7 @@ class _PeerCard extends StatelessWidget {
                     color: peer.finished ? Brand.success : t.colorScheme.onSurface,
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: Text('Appareil ${peer.address}', style: t.textTheme.titleMedium)),
+                  Expanded(child: Text('Téléphone $index', style: t.textTheme.titleMedium)),
                   Text(peer.finished ? 'Reçu' : '${(ratio * 100).round()} %', style: t.textTheme.labelLarge),
                 ],
               ),

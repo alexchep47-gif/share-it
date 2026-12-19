@@ -26,3 +26,7 @@ String formatDuration(Duration d) {
   if (d.inMinutes > 0) return '${d.inMinutes} min ${d.inSeconds % 60} s';
   return '${d.inSeconds} s';
 }
+
+/// Nom montré à l'écran : une application envoyée garde son nom, sans « .apk ».
+String displayName(String name, {bool isApp = false}) =>
+    isApp && name.toLowerCase().endsWith('.apk') ? name.substring(0, name.length - 4) : name;

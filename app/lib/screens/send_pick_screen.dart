@@ -164,7 +164,7 @@ class _SendPickScreenState extends State<SendPickScreen> with SingleTickerProvid
         if (_selected.isNotEmpty) SectionTitle('Sélection · ${formatBytes(_total)}'),
         for (final s in _selected.values)
           FileRow(
-            title: s.name,
+            title: displayName(s.name, isApp: s.isApp),
             subtitle: '${s.isApp ? 'Application' : kindOf(s.name).label} · ${formatBytes(s.size)}',
             kind: kindOf(s.name),
             leading: s.icon != null
@@ -180,7 +180,7 @@ class _SendPickScreenState extends State<SendPickScreen> with SingleTickerProvid
           Padding(
             padding: const EdgeInsets.only(top: 24),
             child: Text(
-              'Tout type de fichier : photos, vidéos, musique, documents, archives, APK…\nPas de limite de taille, pas besoin d’internet.',
+              'Tout type de fichier : photos, vidéos, musique, documents, fichiers compressés, applications…\nPas de limite de taille, pas besoin d’internet.',
               textAlign: TextAlign.center,
               style: t.textTheme.bodySmall?.copyWith(fontSize: 14),
             ),

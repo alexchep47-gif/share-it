@@ -86,17 +86,17 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         } catch (_) {
           if (!ticket.hasHotspot || !Native.supported) rethrow;
         }
-        const compat = 'Sur l’autre téléphone, touche « Mode compatible (2,4 GHz) » puis scanne à nouveau.';
+        const compat = 'Sur l’autre téléphone, touche « Mode compatible » puis scanne à nouveau.';
         if (ticket.band == '5' && !await Native.supports5GHz()) {
-          throw TransferException('Ton téléphone ne capte pas le Wi-Fi 5 GHz. $compat');
+          throw TransferException('Ton téléphone ne peut pas utiliser le mode rapide. $compat');
         }
-        setState(() => _status = 'Connexion au point d’accès « ${ticket.ssid} »…');
+        setState(() => _status = 'Connexion au téléphone de ${ticket.deviceName}…');
         try {
           _joined = await Native.joinWifi(ticket.ssid!, ticket.passphrase ?? '', ticket.security);
         } on NativeException catch (e) {
           throw TransferException(ticket.band == '5' ? '${e.message}. $compat' : e.message);
         }
-        setState(() => _status = 'Ouverture de la session…');
+        setState(() => _status = 'Presque prêt…');
         return PeerSession.connect(ticket, attempts: 5);
       });
       return;
@@ -126,7 +126,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               autofocus: true,
               keyboardType: TextInputType.number,
               maxLength: 4,
-              decoration: const InputDecoration(labelText: 'Code PIN affiché sur l’autre appareil'),
+              decoration: const InputDecoration(labelText: 'Code à 4 chiffres affiché sur l’autre téléphone'),
             ),
           ],
         ),
@@ -158,7 +158,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
             children: [
-              Text('Scanne le QR code affiché sur l’appareil qui envoie.', style: t.textTheme.bodySmall?.copyWith(fontSize: 15)),
+              Text('Scanne le code affiché sur le téléphone qui envoie.', style: t.textTheme.bodySmall?.copyWith(fontSize: 15)),
               const SizedBox(height: 14),
               AspectRatio(
                 aspectRatio: 1,
@@ -173,7 +173,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                         EmptyState(
                           icon: Icons.no_photography_rounded,
                           title: 'Caméra non autorisée',
-                          text: 'Elle sert uniquement à lire le QR code.',
+                          text: 'Elle sert uniquement à scanner le code.',
                           action: OutlinedButton(onPressed: Perms.openSettings, child: const Text('Ouvrir les réglages')),
                         ),
                       if (_busy)
@@ -203,7 +203,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                     : null,
               ),
               if (_nearby.isEmpty)
-                Text('Les appareils qui envoient sur le même Wi-Fi apparaissent ici.', style: t.textTheme.bodySmall),
+                Text('Les téléphones qui envoient sur le même Wi-Fi apparaissent ici.', style: t.textTheme.bodySmall),
               for (final d in _nearby)
                 FileRow(
                   title: d.beacon.deviceName,
@@ -215,12 +215,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   ),
                   onTap: _busy ? null : () => _pinDialog(host: d.address, port: d.beacon.port, title: d.beacon.deviceName),
                 ),
-              const SizedBox(height: 18),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _pinDialog(),
-                icon: const Icon(Icons.keyboard_rounded),
-                label: const Text('Saisir l’adresse et le code'),
-              ),
             ],
           ),
         ),

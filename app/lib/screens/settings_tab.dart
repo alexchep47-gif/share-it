@@ -26,7 +26,7 @@ class _SettingsTabState extends State<SettingsTab> {
       showInfo(
         context,
         kUpdateUrl.isEmpty
-            ? 'Mises à jour en ligne non configurées pour cette version.'
+            ? 'Les mises à jour par internet ne sont pas disponibles pour cette version.'
             : 'Share it est à jour (ou pas de connexion).',
       );
     }
@@ -113,7 +113,7 @@ class _SettingsTabState extends State<SettingsTab> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Version ${s.version} (${s.build})', style: t.textTheme.titleMedium),
+                  Text('Version ${s.version}', style: t.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   if (u != null) ...[
                     Text('Nouvelle version ${u.version} disponible.', style: t.textTheme.bodyMedium),
@@ -129,7 +129,7 @@ class _SettingsTabState extends State<SettingsTab> {
                       ),
                   ] else ...[
                     Text(
-                      'Avec internet : mise à jour vérifiée (empreinte SHA-256). Sans internet : un ami qui a une version plus récente te la transmet pendant un échange.',
+                      'Avec internet : la mise à jour est vérifiée avant d’être installée. Sans internet : un ami qui a une version plus récente te la transmet pendant un échange.',
                       style: t.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 14),

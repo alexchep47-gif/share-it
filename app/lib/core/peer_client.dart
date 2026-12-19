@@ -100,7 +100,7 @@ class PeerSession {
     final res = await req.close().timeout(const Duration(seconds: 8));
     final body = await utf8.decodeStream(res);
     final j = jsonDecode(body) as Map<String, dynamic>;
-    if (res.statusCode != 200) throw TransferException('${j['error'] ?? 'Erreur ${res.statusCode}'}');
+    if (res.statusCode != 200) throw TransferException('${j['error'] ?? 'L’autre téléphone ne répond pas. Réessaie.'}');
     return j;
   }
 
@@ -126,7 +126,7 @@ class PeerSession {
       if (attempt < attempts - 1) await Future<void>.delayed(const Duration(seconds: 2));
     }
     c.close();
-    throw last ?? TransferException('Appareil injoignable. Vérifie que vous êtes sur le même réseau.');
+    throw last ?? TransferException('Impossible de joindre l’autre téléphone. Rapprochez-vous et réessayez.');
   }
 
   /// Se connecte avec l'adresse et le code PIN à 4 chiffres.
@@ -149,7 +149,7 @@ class PeerSession {
     } on TransferException {
       rethrow;
     } catch (_) {
-      throw TransferException('Appareil injoignable. Vérifie que vous êtes sur le même réseau.');
+      throw TransferException('Impossible de joindre l’autre téléphone. Rapprochez-vous et réessayez.');
     } finally {
       c.close();
     }
@@ -223,7 +223,7 @@ class PeerSession {
           final res = await req.close();
           if (res.statusCode != 206 && !(res.statusCode == 200 && seg.pos == 0 && seg.end == f.size)) {
             final body = await utf8.decodeStream(res);
-            String msg = 'Erreur ${res.statusCode}';
+            String msg = 'Le transfert a échoué. Réessaie.';
             try {
               msg = '${(jsonDecode(body) as Map)['error']}';
             } catch (_) {}

@@ -1,7 +1,13 @@
 package com.shareit.share_it
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -45,6 +51,9 @@ class MainActivity : FlutterActivity() {
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var p2pActive = false
     private var wifiLock: WifiManager.WifiLock? = null
+    private var channel: MethodChannel? = null
+    // Fichier ouvert depuis une autre application (« Ouvrir avec Share it »).
+    private var pendingOpen: Intent? = null
     private var joinCallback: ConnectivityManager.NetworkCallback? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     // PdfRenderer n'est pas utilisable depuis plusieurs fils : un exécuteur dédié.
@@ -59,8 +68,86 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shareit/native")
-            .setMethodCallHandler { call, result -> handle(call, result) }
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shareit/native").also {
+            it.setMethodCallHandler { call, result -> handle(call, result) }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingOpen = viewIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val v = viewIntent(intent) ?: return
+        pendingOpen = v
+        channel?.invokeMethod("opened", null)
+    }
+
+    private fun viewIntent(i: Intent?): Intent? =
+        if (i?.action == Intent.ACTION_VIEW && i.data != null && i.data?.scheme != "shareit") i else null
+
+    /** Nom lisible du fichier reçu d'une autre application, avec son extension. */
+    private fun openedName(i: Intent): String {
+        val uri = i.data!!
+        var name: String? = null
+        if (uri.scheme == "content") {
+            try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val k = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (k >= 0) name = c.getString(k)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        if (name.isNullOrBlank()) name = Uri.decode(uri.lastPathSegment ?: "").substringAfterLast('/')
+        var n = (name ?: "").replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_").trim().trimStart('.')
+        if (n.isEmpty()) n = "fichier"
+        if (!n.contains('.')) {
+            val mime = i.type ?: try { contentResolver.getType(uri) } catch (_: Exception) { null }
+            val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+            if (!ext.isNullOrEmpty()) n = "$n.$ext"
+        }
+        return n.take(150)
+    }
+
+    /** Copie le fichier ouvert dans un dossier temporaire de l'app et renvoie son chemin. */
+    private fun takeOpened(result: MethodChannel.Result) {
+        val i = pendingOpen
+        pendingOpen = null
+        if (i == null) { result.success(null); return }
+        io.execute {
+            try {
+                val base = File(cacheDir, "preview/opened")
+                val now = System.currentTimeMillis()
+                base.listFiles()?.forEach { if (now - it.lastModified() > 3600_000) it.deleteRecursively() }
+                val dir = File(base, now.toString()).apply { mkdirs() }
+                val out = File(dir, openedName(i))
+                val input = contentResolver.openInputStream(i.data!!) ?: throw IllegalStateException()
+                input.use { s -> out.outputStream().use { o -> s.copyTo(o, 1 shl 20) } }
+                main.post { result.success(out.absolutePath) }
+            } catch (e: Exception) {
+                main.post { result.error("open", "Ce fichier ne peut pas être ouvert.", null) }
+            }
+        }
+    }
+
+    /** « Ouvrir avec » une autre application, sans proposer Share it lui-même. */
+    private fun openElsewhere(path: String, result: MethodChannel.Result) {
+        val f = File(path)
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        val ext = f.name.substringAfterLast('.', "").lowercase()
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val others = packageManager.queryIntentActivities(view, 0).filter { it.activityInfo.packageName != packageName }
+        if (others.isEmpty()) { result.success(false); return }
+        val chooser = Intent.createChooser(view, "Ouvrir avec")
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, MainActivity::class.java)))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(chooser)
+        result.success(true)
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -75,6 +162,9 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "supports5GHz" -> result.success(wifi.is5GHzBandSupported)
+                "openedName" -> result.success(pendingOpen?.let { openedName(it) })
+                "takeOpened" -> takeOpened(result)
+                "openElsewhere" -> openElsewhere(call.argument<String>("path") ?: "", result)
                 "stopHotspot" -> { stopHotspot(); result.success(true) }
                 "joinWifi" -> joinWifi(
                     call.argument<String>("ssid") ?: "",
@@ -118,7 +208,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     private fun startHotspot(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            result.error("unsupported", "Android 8 minimum pour créer un point d'accès", null)
+            result.error("unsupported", "Ce téléphone est trop ancien pour créer un réseau", null)
             return
         }
         stopHotspot()
@@ -154,9 +244,9 @@ class MainActivity : FlutterActivity() {
             override fun onFailed(reason: Int) {
                 val msg = when (reason) {
                     WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> "Le partage de connexion est interdit sur cet appareil"
-                    WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "Désactive ton point d'accès personnel puis réessaie"
-                    WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "Aucun canal Wi-Fi disponible"
-                    else -> "Impossible de créer le point d'accès ($reason)"
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> "Désactive ton partage de connexion puis réessaie"
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_NO_CHANNEL -> "Le Wi-Fi est occupé, réessaie dans un instant"
+                    else -> "Impossible de créer le réseau Share it"
                 }
                 reply { result.error("hotspot", msg, null) }
             }
@@ -304,7 +394,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 override fun onUnavailable() {
-                    reply { result.error("wifi", "Connexion au point d'accès refusée ou impossible", null) }
+                    reply { result.error("wifi", "Impossible de rejoindre le réseau de l'autre téléphone", null) }
                 }
             }
             joinCallback = callback

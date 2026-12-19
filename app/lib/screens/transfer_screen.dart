@@ -207,7 +207,7 @@ class _TransferScreenState extends State<TransferScreen> {
               SectionTitle('${_items.length} élément${_items.length > 1 ? 's' : ''}'),
               for (final it in _items)
                 FileRow(
-                  title: it.file.name,
+                  title: displayName(it.file.name, isApp: it.file.isApp),
                   kind: it.file.kind,
                   subtitle: switch (it.state) {
                     _St.waiting => 'En attente · ${formatBytes(it.file.size)}',

@@ -97,7 +97,7 @@ class _TextViewState extends State<TextView> {
           child: SegmentedButton<bool>(
             segments: [
               ButtonSegment(value: false, label: Text(reading), icon: const Icon(Icons.chrome_reader_mode_rounded)),
-              const ButtonSegment(value: true, label: Text('Source'), icon: Icon(Icons.code_rounded)),
+              const ButtonSegment(value: true, label: Text('Texte d’origine'), icon: Icon(Icons.code_rounded)),
             ],
             selected: {_source},
             onSelectionChanged: (s) => setState(() => _source = s.first),
@@ -115,7 +115,7 @@ class _TextViewState extends State<TextView> {
       if (snap.hasError) return FileCard(file: widget.file, note: viewerErrorText(snap.error));
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final (text, truncated) = snap.data!;
-      final note = truncated ? 'Aperçu des ${formatBytes(kTextPreviewBytes)} premiers octets' : null;
+      final note = truncated ? 'Aperçu du début du fichier (${formatBytes(kTextPreviewBytes)})' : null;
       final ext = widget.ext;
       final kind = kindOfExtension(ext);
       switch (ext) {

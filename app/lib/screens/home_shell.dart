@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/file_types.dart';
+import '../core/native.dart';
 import '../core/storage.dart';
 import '../state/app_state.dart';
 import '../util/format.dart';
 import '../widgets/common.dart';
 import 'host_screen.dart';
+import 'open_file.dart';
 import 'receive_screen.dart';
 import 'send_pick_screen.dart';
 import 'settings_tab.dart';
@@ -24,8 +28,23 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    // Vérification OTA silencieuse : sans internet, rien ne se passe.
-    WidgetsBinding.instance.addPostFrameCallback((_) => AppScope.read(context).checkForUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Vérification OTA silencieuse : sans internet, rien ne se passe.
+      AppScope.read(context).checkForUpdate();
+      // Share it lancé avec « Ouvrir avec » depuis une autre application.
+      openFileFromOtherApp(context);
+    });
+    _opened = Native.onFileOpened.listen((_) {
+      if (mounted) openFileFromOtherApp(context);
+    });
+  }
+
+  StreamSubscription<void>? _opened;
+
+  @override
+  void dispose() {
+    _opened?.cancel();
+    super.dispose();
   }
 
   @override
@@ -98,16 +117,24 @@ class HomeTab extends StatelessWidget {
             key: const Key('receive-card'),
             icon: Icons.south_west_rounded,
             title: 'Recevoir',
-            text: 'Scanne le QR code de l’autre appareil.',
+            text: 'Scanne le code affiché sur l’autre téléphone.',
             onTap: () => Navigator.of(context).push(ReceiveScreen.route()),
+          ),
+          const SizedBox(height: 12),
+          _ActionCard(
+            key: const Key('open-card'),
+            icon: Icons.folder_open_rounded,
+            title: 'Ouvrir un fichier',
+            text: 'Lis n’importe quel fichier du téléphone : documents, vidéos, livres, musique…',
+            onTap: () => pickAndOpenFile(context),
           ),
           const SizedBox(height: 28),
           const SectionTitle('Comment ça marche'),
           const _Step(n: 1, title: 'Choisis quoi envoyer', text: 'Fichiers de tout type ou applications installées.'),
           const _Step(
             n: 2,
-            title: 'Un QR code apparaît',
-            text: 'Ton téléphone crée son propre point d’accès : ni Wi-Fi ni données mobiles.',
+            title: 'Un code apparaît',
+            text: 'Ton téléphone crée son propre réseau : pas besoin de Wi-Fi ni de forfait.',
           ),
           const _Step(
             n: 3,
@@ -156,10 +183,15 @@ class _FilesTabState extends State<FilesTab> {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final all = snap.data!;
       if (all.isEmpty) {
-        return const EmptyState(
+        return EmptyState(
           icon: Icons.folder_open_rounded,
           title: 'Aucun fichier reçu',
           text: 'Ce que tu reçois apparaît ici, prêt à être ouvert.',
+          action: OutlinedButton.icon(
+            onPressed: () => pickAndOpenFile(context),
+            icon: const Icon(Icons.folder_open_rounded),
+            label: const Text('Ouvrir un fichier du téléphone'),
+          ),
         );
       }
       final kinds = {for (final f in all) f.kind}.toList()..sort((a, b) => a.index.compareTo(b.index));
@@ -182,6 +214,12 @@ class _FilesTabState extends State<FilesTab> {
                     for (final k in kinds) _chip(k.label, _filter == k, () => setState(() => _filter = k)),
                   ],
                 ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => pickAndOpenFile(context),
+                icon: const Icon(Icons.folder_open_rounded),
+                label: const Text('Ouvrir un autre fichier du téléphone'),
               ),
               const SizedBox(height: 10),
               for (final f in shown)

@@ -520,7 +520,7 @@ void main() {
     testWidgets('Markdown : lecture et source', (tester) async {
       await open(tester, File('${tmp.path}/LISEZMOI.md')..writeAsStringSync('# Bonjour\n\nSalut **toi**.'));
       expect(find.text('Bonjour'), findsOneWidget);
-      await tester.tap(find.text('Source'));
+      await tester.tap(find.text('Texte d’origine'));
       await tester.pump();
       expect(find.text('# Bonjour'), findsOneWidget);
     });
@@ -579,7 +579,7 @@ void main() {
 
     testWidgets('binaire inconnu : lecteur hexadécimal', (tester) async {
       await open(tester, File('${tmp.path}/donnees.bin')..writeAsBytesSync(List<int>.generate(100, (i) => i)));
-      expect(find.textContaining('Contenu brut'), findsOneWidget);
+      expect(find.textContaining('Contenu tel quel'), findsOneWidget);
       expect(find.textContaining('00000000', findRichText: true), findsOneWidget);
     });
   });

@@ -46,6 +46,11 @@ void main() {
     expect(find.text('Recevoir'), findsOneWidget);
     expect(find.textContaining('Lynx 123'), findsOneWidget);
     expect(find.textContaining('sans internet'), findsOneWidget);
+    expect(find.text('Ouvrir un fichier'), findsOneWidget);
+    // Aucun mot technique sur l’accueil.
+    for (final w in ['QR', 'point d’accès', 'PIN', 'APK', 'GHz']) {
+      expect(find.textContaining(w), findsNothing, reason: w);
+    }
   });
 
   testWidgets('écran d’envoi : bouton désactivé tant que rien n’est choisi', (tester) async {
@@ -103,7 +108,7 @@ void main() {
     final f = File('${tmp.path}/rapport.pdf')..writeAsBytesSync([0x25, 0x50, 0x44, 0x46]);
     await _viewer(tester, f);
     expect(find.textContaining('lecteur PDF'), findsOneWidget);
-    expect(find.text('Voir le contenu brut'), findsOneWidget);
+    expect(find.text('Voir le contenu tel quel'), findsOneWidget);
     expect(find.text('Ouvrir avec une autre application'), findsOneWidget);
   });
 

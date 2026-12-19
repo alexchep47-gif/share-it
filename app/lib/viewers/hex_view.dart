@@ -90,7 +90,7 @@ class _HexViewState extends State<HexView> {
         content: TextField(
           controller: c,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Ex. 1F40 (hexadécimal) ou 8000'),
+          decoration: const InputDecoration(hintText: 'Ex. 8000'),
           onSubmitted: (v) => Navigator.of(ctx).pop(v),
         ),
         actions: [
@@ -124,7 +124,7 @@ class _HexViewState extends State<HexView> {
             padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
             child: Row(
               children: [
-                Expanded(child: Text('Contenu brut · ${formatBytes(_len)}', style: t.textTheme.titleSmall)),
+                Expanded(child: Text('Contenu tel quel · ${formatBytes(_len)}', style: t.textTheme.titleSmall)),
                 TextButton.icon(
                   onPressed: _goTo,
                   icon: const Icon(Icons.my_location_rounded, size: 18),

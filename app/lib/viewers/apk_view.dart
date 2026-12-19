@@ -27,7 +27,7 @@ const _androidNames = {
   37: '17',
 };
 
-String androidVersionName(int sdk) => 'Android ${_androidNames[sdk] ?? 'API $sdk'}';
+String androidVersionName(int sdk) => 'Android ${_androidNames[sdk] ?? '$sdk'}';
 
 /// Permissions sensibles, expliquées simplement.
 const _sensitive = {
@@ -90,7 +90,7 @@ class _ApkViewState extends State<ApkView> {
           file: widget.file,
           kind: FileKind.app,
           note: snap.hasError
-              ? 'Ce fichier APK semble abîmé.'
+              ? 'Cette application semble abîmée.'
               : 'Android te demandera de confirmer l’installation. N’installe que des applications de confiance.',
           actions: [install, ...widget.fallbackActions],
         );

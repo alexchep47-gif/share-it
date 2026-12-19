@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -68,6 +69,30 @@ class Native {
 
   /// Le Wi-Fi de ce téléphone capte-t-il la bande 5 GHz ?
   static Future<bool> supports5GHz() async => await _call<bool>('supports5GHz') ?? true;
+
+  static final _opened = StreamController<void>.broadcast();
+  static bool _listening = false;
+
+  /// Prévient quand un fichier est ouvert depuis une autre application
+  /// alors que Share it est déjà ouvert.
+  static Stream<void> get onFileOpened {
+    if (!_listening && supported) {
+      _listening = true;
+      _ch.setMethodCallHandler((call) async {
+        if (call.method == 'opened') _opened.add(null);
+      });
+    }
+    return _opened.stream;
+  }
+
+  /// Nom du fichier ouvert depuis une autre application (« Ouvrir avec »), s'il y en a un.
+  static Future<String?> openedFileName() => _call<String>('openedName');
+
+  /// Copie ce fichier dans Share it et renvoie son chemin.
+  static Future<String?> takeOpenedFile() => _call<String>('takeOpened');
+
+  /// « Ouvrir avec » une autre application. `false` : aucune autre application ne sait l'ouvrir.
+  static Future<bool?> openElsewhere(String path) => _call<bool>('openElsewhere', {'path': path});
 
   static Future<void> stopHotspot() => _call<bool>('stopHotspot');
 

@@ -40,7 +40,7 @@ Future<OpenedArchive> openArchiveFile(File f, {String? password}) async {
   final ext = extensionOf(f.path);
   if (const {'tar', 'gz', 'tgz', 'bz2', 'tbz2', 'tbz', 'xz', 'txz', 'zst', 'tzst'}.contains(ext)) {
     final len = await f.length();
-    if (len > kMaxDocumentBytes) throw ViewerException('Archive trop volumineuse pour l’aperçu (${formatBytes(len)}).');
+    if (len > kMaxDocumentBytes) throw ViewerException('Fichier compressé trop gros pour l’aperçu (${formatBytes(len)}).');
     final raw = await f.readAsBytes();
     final data = ext == 'tar' ? raw : await Isolate.run(() => _decompress(ext, raw));
     final isTar = data.length > 262 && String.fromCharCodes(data.sublist(257, 262)) == 'ustar';
@@ -61,7 +61,7 @@ Future<OpenedArchive> openArchiveFile(File f, {String? password}) async {
     throw const ArchivePasswordNeeded();
   } catch (_) {
     await input.close();
-    throw const ViewerException('Archive abîmée ou d’un format non pris en charge.');
+    throw const ViewerException('Ce fichier compressé est abîmé ou ne peut pas être ouvert ici.');
   }
 }
 
@@ -133,7 +133,7 @@ class _ArchiveViewState extends State<ArchiveView> {
     final p = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Archive protégée'),
+        title: const Text('Fichier protégé'),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -206,7 +206,7 @@ class _ArchiveViewState extends State<ArchiveView> {
       return FileCard(
         file: widget.file,
         kind: FileKind.archive,
-        note: 'Cette archive est protégée par un mot de passe.',
+        note: 'Ce fichier compressé est protégé par un mot de passe.',
         actions: [
           FilledButton.icon(
             onPressed: _askPassword,
@@ -244,7 +244,7 @@ class _ArchiveViewState extends State<ArchiveView> {
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
                           prefixIcon: Icon(Icons.search_rounded),
-                          hintText: 'Chercher dans l’archive',
+                          hintText: 'Chercher dans ce fichier',
                         ),
                       ),
                     ),

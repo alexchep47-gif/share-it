@@ -814,5 +814,5 @@ Doc parseLegacyOffice(Uint8List bytes) {
       for (final line in r.split(RegExp(r'\n+')))
         if (line.trim().isNotEmpty) DocPara.text(line.trim()),
   ];
-  return Doc(blocks, note: 'Format Office ancien : seul le texte est affiché, sans la mise en page.');
+  return Doc(blocks, note: 'Ancien format : seul le texte est affiché, sans la mise en page.');
 }

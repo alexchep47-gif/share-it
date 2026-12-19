@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/native.dart';
 import '../core/file_types.dart';
 import '../core/peer_client.dart' show uniquePath;
 import '../core/storage.dart';
@@ -96,6 +97,17 @@ class _ViewerScreenState extends State<ViewerScreen> {
   File get file => widget.file;
 
   Future<void> _openWith() async {
+    if (Native.supported) {
+      try {
+        final ok = await Native.openElsewhere(file.path);
+        if (ok != null) {
+          if (!ok && mounted) showInfo(context, 'Aucune autre application installée ne sait ouvrir ce fichier.');
+          return;
+        }
+      } on NativeException {
+        // Dossier non partageable : on passe par la méthode générique ci-dessous.
+      }
+    }
     final r = await OpenFilex.open(file.path);
     if (r.type != ResultType.done && mounted) {
       showInfo(
@@ -152,12 +164,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
             children: [
               Text(_name, style: Theme.of(c).textTheme.titleLarge),
               const SizedBox(height: 12),
-              _infoRow(
-                c,
-                'Type',
-                '${kind.label}${ext.isEmpty ? '' : ' (.$ext)'}${ext != _nameExt && ext.isNotEmpty ? ' — reconnu d’après son contenu' : ''}',
-              ),
-              if (st != null) _infoRow(c, 'Taille', '${formatBytes(st.size)} (${st.size} octets)'),
+              _infoRow(c, 'Type', '${kind.label}${ext != _nameExt && ext.isNotEmpty ? ' — reconnu d’après son contenu' : ''}'),
+              if (st != null) _infoRow(c, 'Taille', formatBytes(st.size)),
               if (st != null) _infoRow(c, 'Modifié', relativeDate(st.modified)),
             ],
           ),
@@ -178,7 +186,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
   );
 
   List<Widget> get _fallback => [
-    OutlinedButton.icon(onPressed: _hex, icon: const Icon(Icons.data_array_rounded), label: const Text('Voir le contenu brut')),
+    OutlinedButton.icon(
+      onPressed: _hex,
+      icon: const Icon(Icons.data_array_rounded),
+      label: const Text('Voir le contenu tel quel'),
+    ),
     OutlinedButton.icon(
       onPressed: _openWith,
       icon: const Icon(Icons.open_in_new_rounded),
@@ -192,7 +204,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
       showInfo(
         context,
         r.type == ResultType.permissionDenied
-            ? 'Autorise Share it à installer des applications dans les réglages Android.'
+            ? 'Autorise Share it à installer des applications dans les réglages du téléphone.'
             : 'Installation impossible.',
       );
     }
@@ -223,7 +235,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'open', child: Text('Ouvrir avec…')),
-                if (!widget.forceHex) const PopupMenuItem(value: 'hex', child: Text('Contenu brut')),
+                if (!widget.forceHex) const PopupMenuItem(value: 'hex', child: Text('Voir le contenu tel quel')),
                 const PopupMenuItem(value: 'info', child: Text('Informations')),
                 if (widget.temporary && !widget.forceHex)
                   const PopupMenuItem(value: 'save', child: Text('Enregistrer dans Fichiers')),
@@ -280,7 +292,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           child: Center(
             child: SvgPicture.memory(
               b,
-              errorBuilder: (_, _, _) => FileCard(file: file, note: 'Cette image SVG est invalide.', actions: _fallback),
+              errorBuilder: (_, _, _) => FileCard(file: file, note: 'Cette image est abîmée.', actions: _fallback),
             ),
           ),
         ),
@@ -328,9 +340,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
       case 'ttf' || 'otf' || 'ttc':
         return FontView(file: file, fallbackActions: _fallback);
       case 'woff' || 'woff2':
-        return FileCard(file: file, note: 'Les polices web (WOFF) ne peuvent pas être prévisualisées.', actions: _fallback);
+        return FileCard(file: file, note: 'Cette police ne peut pas être affichée.', actions: _fallback);
       case '7z' || 'rar':
-        return FileCard(file: file, note: 'Les archives .$ext ne s’ouvrent pas encore ici.', actions: _fallback);
+        return FileCard(file: file, note: 'Ce type de fichier compressé ne s’ouvre pas encore ici.', actions: _fallback);
       case 'exe' || 'msi' || 'dmg' || 'deb' || 'rpm' || 'appimage':
         return FileCard(
           file: file,
@@ -349,7 +361,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
         header: android
             ? const Padding(
                 padding: EdgeInsets.only(bottom: 8),
-                child: Text('Application Android en plusieurs morceaux : ouvre l’APK principal pour l’installer.'),
+                child: Text('Application en plusieurs morceaux : ouvre le morceau principal pour l’installer.'),
               )
             : null,
       );
@@ -380,7 +392,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         return s.data!
             ? TextView(file: file, ext: 'txt', openAttachment: _openChild)
-            : HexView(file: file, note: 'Type de fichier inconnu : affichage du contenu brut.');
+            : HexView(file: file, note: 'Type de fichier inconnu : voici son contenu tel quel.');
       },
     );
   }

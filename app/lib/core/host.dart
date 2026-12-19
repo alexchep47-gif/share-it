@@ -223,7 +223,7 @@ class TransferHost {
       return _json(req, 200, {'token': token});
     }
 
-    if (!_authorized(req)) return _json(req, 401, {'error': 'Non autorisé'});
+    if (!_authorized(req)) return _json(req, 401, {'error': 'Accès refusé'});
 
     if (req.method == 'GET' && path == '/info') {
       _peer(req);
@@ -265,12 +265,12 @@ class TransferHost {
     final res = req.response;
     if (range != null) {
       final m = RegExp(r'^bytes=(\d+)-(\d*)$').firstMatch(range.trim());
-      if (m == null) return _json(req, 416, {'error': 'Plage invalide'});
+      if (m == null) return _json(req, 416, {'error': 'Le transfert a échoué. Réessaie.'});
       start = int.parse(m.group(1)!);
       if (m.group(2)!.isNotEmpty) end = min(int.parse(m.group(2)!), size - 1);
       if (start >= size || start > end) {
         res.headers.set('Content-Range', 'bytes */$size');
-        return _json(req, 416, {'error': 'Plage invalide'});
+        return _json(req, 416, {'error': 'Le transfert a échoué. Réessaie.'});
       }
       res.statusCode = 206;
       res.headers.set('Content-Range', 'bytes $start-$end/$size');

@@ -77,7 +77,7 @@ class Updater {
     final dir = into ?? await Storage.updatesDir();
     final file = File('${dir.path}${Platform.pathSeparator}share-it-${info.build}.apk');
     final res = await _client.send(http.Request('GET', Uri.parse(info.apkUrl)));
-    if (res.statusCode != 200) throw Exception('Téléchargement impossible (${res.statusCode})');
+    if (res.statusCode != 200) throw Exception('Téléchargement impossible. Réessaie plus tard.');
     final total = res.contentLength ?? 0;
     final sink = file.openWrite();
     final digestSink = _DigestSink();
@@ -96,7 +96,7 @@ class Updater {
     }
     if (digestSink.value.toString() != info.sha256) {
       file.deleteSync();
-      throw Exception('Fichier de mise à jour corrompu : installation annulée.');
+      throw Exception('Mise à jour abîmée : installation annulée.');
     }
     return file.path;
   }
